@@ -4,7 +4,7 @@ EcoIA es una aplicación móvil en desarrollo para ayudar a las personas a ident
 
 ## Estado del proyecto
 
-La versión de desarrollo `0.1.0` incluye la navegación por pestañas entre la pantalla de inicio (`/`) y la pantalla de ejemplos (`/explore`). Ambas conservan el contenido de la plantilla. La configuración móvil establece el nombre **EcoIA**, la orientación vertical y el tema claro.
+La versión de desarrollo `0.1.0` incluye cuatro pestañas en español. Inicio muestra un resumen de actividad vacío, un consejo ecológico diario y un acceso a Escáner. Las pantallas de Escáner, Historial y Estadísticas indican que sus funcionalidades están en desarrollo. La configuración móvil establece la orientación vertical y el tema claro.
 
 El escaneo con cámara, la clasificación mediante IA, las instrucciones de reciclaje, el historial local y las estadísticas personales están planificados.
 
@@ -34,7 +34,7 @@ EcoIA organiza el código por funcionalidad mediante Vertical Slicing.
 | Directorio | Responsabilidad |
 | --- | --- |
 | `src/app/` | Define las rutas y el layout de Expo Router. Cada ruta delega en la pantalla correspondiente. |
-| `src/features/` | Agrupa cada pantalla con sus componentes y lógica. Los módulos actuales son `home` y `explore`. |
+| `src/features/` | Agrupa cada pantalla con sus componentes y lógica. Los módulos actuales son `home`, `scanner`, `history` y `statistics`. |
 | `src/shared/` | Reúne componentes, hooks y constantes que se comparten entre funcionalidades. |
 | `assets/` | Contiene los recursos gráficos de la aplicación. |
 
