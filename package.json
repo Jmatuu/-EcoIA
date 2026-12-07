@@ -1,11 +1,10 @@
 {
-  "name": "expo-template-default",
-  "version": "58.0.37",
+  "name": "ecoia",
+  "version": "0.1.0",
   "license": "0BSD",
   "repository": {
     "type": "git",
-    "url": "https://github.com/expo/expo.git",
-    "directory": "templates/expo-template-default"
+    "url": "https://github.com/Jmatuu/-EcoIA.git"
   },
   "main": "expo-router/entry",
   "dependencies": {
