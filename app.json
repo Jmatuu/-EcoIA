@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "-EcoIA",
-    "slug": "-EcoIA",
-    "version": "1.0.0",
+    "name": "EcoIA",
+    "slug": "ecoia",
+    "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "ecoia",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon"
     },
