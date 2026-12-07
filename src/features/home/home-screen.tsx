@@ -1,98 +1,74 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Link } from 'expo-router';
+import { Image } from 'expo-image';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-import { AnimatedIcon } from '@/shared/components/animated-icon';
-import { HintRow } from './hint-row';
-import { ThemedText } from '@/shared/components/themed-text';
-import { ThemedView } from '@/shared/components/themed-view';
-import { WebBadge } from '@/shared/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/shared/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+import { Icon } from '@/shared/components/icon';
+import { Screen } from '@/shared/components/screen';
+import { colors, layout, radius, space, type } from '@/shared/constants/theme';
+import { useViewportWidth } from '@/shared/hooks/use-viewport-width';
+import { ActivitySummary } from './activity-summary';
+import { DailyTip } from './daily-tip';
 
 export default function HomeScreen() {
+  const wide = useViewportWidth() >= layout.wide;
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+    <Screen>
+      <View style={[styles.hero, wide && styles.heroWide]}>
+        <View style={[styles.copy, wide && styles.copyWide]}>
+          <View style={styles.kicker}>
+            <View style={styles.line} />
+            <Text style={styles.eyebrow}>Inicio</Text>
+          </View>
+          <Text accessibilityRole="header" style={[styles.title, !wide && type.displaySmall]}>
+            Pequeñas acciones,{'\n'}<Text style={styles.emphasis}>grandes cambios</Text>
+          </Text>
+          <Text style={styles.body}>
+            Aprende a identificar tus residuos y descubre cómo darles una segunda vida.
+          </Text>
+          <Link href="/scanner" asChild>
+            <TouchableOpacity accessibilityRole="link" activeOpacity={0.8} style={styles.button}>
+              <Icon name="scanner" size={21} />
+              <Text style={styles.buttonText}>Escanear residuo</Text>
+            </TouchableOpacity>
+          </Link>
+        </View>
+        <View style={[styles.imagePanel, wide && styles.imageWide]} aria-hidden>
+          <Image source={require('@/assets/images/botanical-leaves.jpg')} contentFit="cover" style={StyleSheet.absoluteFill} />
+          <View style={styles.frame}>
+            <View style={[styles.corner, styles.topLeft]} />
+            <View style={[styles.corner, styles.topRight]} />
+            <View style={[styles.corner, styles.bottomLeft]} />
+            <View style={[styles.corner, styles.bottomRight]} />
+          </View>
+        </View>
+      </View>
+      <ActivitySummary />
+      <DailyTip />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  hero: { backgroundColor: colors.primary, borderRadius: radius.lg, overflow: 'hidden' },
+  heroWide: { flexDirection: 'row' },
+  copy: { padding: space.xl, gap: space.md },
+  copyWide: { flex: 1.15, paddingHorizontal: space.hero, paddingVertical: space.xxl },
+  kicker: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  line: { width: 24, height: 2, backgroundColor: colors.secondary },
+  eyebrow: { ...type.eyebrow, color: colors.lime },
+  title: { ...type.display, color: colors.onPrimary },
+  emphasis: { ...type.editorial, color: colors.lime },
+  body: { ...type.body, color: colors.accent, maxWidth: 390 },
+  button: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space.sm,
+    marginTop: space.xs, minHeight: 46, paddingVertical: space.md, paddingHorizontal: space.xl,
+    borderRadius: radius.pill, backgroundColor: colors.lime },
+  buttonText: { ...type.button, color: colors.primary },
+  imagePanel: { minHeight: 144, justifyContent: 'center', alignItems: 'center' },
+  imageWide: { flex: 1 },
+  frame: { width: '80%', height: '75%', position: 'absolute' },
+  corner: { position: 'absolute', width: 20, height: 20, borderColor: colors.accent, opacity: 0.7 },
+  topLeft: { top: 0, left: 0, borderTopWidth: 1, borderLeftWidth: 1 },
+  topRight: { top: 0, right: 0, borderTopWidth: 1, borderRightWidth: 1 },
+  bottomLeft: { bottom: 0, left: 0, borderBottomWidth: 1, borderLeftWidth: 1 },
+  bottomRight: { bottom: 0, right: 0, borderBottomWidth: 1, borderRightWidth: 1 },
 });
