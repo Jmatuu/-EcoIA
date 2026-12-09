@@ -1,5 +1,7 @@
 import type { ClassificationErrorResponse, ClassificationResponse } from '../classification-contract';
 import { mockProvider, parseClassification, type ClassificationProvider } from './classification-provider';
+import { geminiProvider } from './gemini-provider';
+import { ProviderError } from './provider-error';
 import { ImageRequestError, readImage } from './read-image';
 
 function json(body: ClassificationResponse | ClassificationErrorResponse, status: number) {
@@ -8,22 +10,32 @@ function json(body: ClassificationResponse | ClassificationErrorResponse, status
   return Response.json(body, { status, headers });
 }
 
-export async function classifyRequest(request: Request, provider: ClassificationProvider = mockProvider) {
+function configuredProvider(): ClassificationProvider {
+  switch (process.env.CLASSIFICATION_PROVIDER ?? 'mock') {
+    case 'mock': return mockProvider;
+    case 'gemini': return geminiProvider;
+    default: throw new ProviderError('PROVIDER_CONFIGURATION');
+  }
+}
+
+export async function classifyRequest(request: Request, override?: ClassificationProvider) {
   try {
     const image = await readImage(request);
+    const provider = override ?? configuredProvider();
     let output: unknown;
     try {
       output = await provider.classify(image);
-    } catch {
-      return json({ error: { code: 'PROVIDER_UNAVAILABLE', message: 'El proveedor de clasificación no está disponible.' } }, 502);
+    } catch (error) {
+      if (error instanceof ProviderError) throw error;
+      throw new ProviderError('PROVIDER_UNAVAILABLE');
     }
     const classification = parseClassification(output);
     if (!classification) {
-      return json({ error: { code: 'INVALID_PROVIDER_RESPONSE', message: 'El proveedor devolvió una clasificación inválida.' } }, 502);
+      throw new ProviderError('INVALID_PROVIDER_RESPONSE');
     }
     return json({ source: provider.source, classification }, 200);
   } catch (error) {
-    if (error instanceof ImageRequestError) {
+    if (error instanceof ImageRequestError || error instanceof ProviderError) {
       return json({ error: { code: error.code, message: error.message } }, error.status);
     }
     return json({ error: { code: 'INTERNAL_ERROR', message: 'No se pudo procesar la clasificación.' } }, 500);

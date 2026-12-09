@@ -27,7 +27,8 @@ export type ClassificationResponse = {
 
 export type ClassificationErrorCode =
   | 'INVALID_REQUEST' | 'MISSING_IMAGE' | 'UNSUPPORTED_MEDIA_TYPE' | 'IMAGE_TOO_LARGE'
-  | 'INVALID_IMAGE' | 'INVALID_PROVIDER_RESPONSE' | 'PROVIDER_UNAVAILABLE' | 'INTERNAL_ERROR';
+  | 'INVALID_IMAGE' | 'INVALID_PROVIDER_RESPONSE' | 'PROVIDER_UNAVAILABLE' | 'INTERNAL_ERROR'
+  | 'PROVIDER_CONFIGURATION' | 'PROVIDER_AUTH' | 'PROVIDER_QUOTA' | 'PROVIDER_BLOCKED' | 'PROVIDER_TIMEOUT';
 
 export type ClassificationErrorResponse = {
   error: { code: ClassificationErrorCode; message: string };
