@@ -1,17 +1,18 @@
 import type { PermissionResponse } from 'expo';
-import { Camera, CameraView } from 'expo-camera';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { Camera } from 'expo-camera';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, Platform, StyleSheet, Text } from 'react-native';
 
-import { colors, radius, type } from '@/shared/constants/theme';
+import { colors, type } from '@/shared/constants/theme';
+import type { ScannerPhoto } from '../scanner-photo';
+import { LiveCamera } from './live-camera';
 import { ScannerAction } from './scanner-action';
 
-type CameraProps = { onCapture: (uri: string) => void };
-
-export function ScannerCamera({ onCapture }: CameraProps) {
+export function ScannerCamera({ onCapture }: { onCapture: (photo: ScannerPhoto) => void }) {
   const [permission, setPermission] = useState<PermissionResponse | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let current = true;
@@ -22,106 +23,53 @@ export function ScannerCamera({ onCapture }: CameraProps) {
     return () => { current = false; };
   }, []);
 
+  const webDenied = Platform.OS === 'web' && permission?.status === 'denied';
+  const needsSettings = Platform.OS !== 'web' && permission?.canAskAgain === false;
+
   async function requestAccess() {
     setBusy(true);
     setError('');
     try {
-      if (permission && !permission.canAskAgain && Platform.OS !== 'web') {
+      if (needsSettings) {
         await Linking.openSettings();
+      } else if (webDenied) {
+        setPermission(await Camera.getCameraPermissionsAsync());
       } else {
         setPermission(await Camera.requestCameraPermissionsAsync());
       }
     } catch {
       setError('No se pudo gestionar el permiso de cámara. Inténtalo de nuevo.');
+      // Some browsers allow requesting access but do not support querying it.
+      if (webDenied) setPermission(null);
     } finally {
       setBusy(false);
     }
   }
 
-  if (permission?.granted) return <LiveCamera onCapture={onCapture} />;
-  if (busy) return <ActivityIndicator color={colors.primary} accessibilityLabel="Comprobando el permiso de cámara" />;
-
-  const blocked = permission?.canAskAgain === false;
-  const settings = Platform.OS === 'web' ? 'los permisos del navegador' : 'los ajustes del dispositivo';
-  return (
-    <>
-      <Text style={styles.message}>
-        {blocked ? `Activa la cámara en ${settings} para fotografiar tu residuo.`
-          : 'Permite que EcoIA use la cámara para fotografiar tu residuo.'}
-      </Text>
-      {!!error && <Text accessibilityRole="alert" style={styles.message}>{error}</Text>}
-      <ScannerAction
-        label={blocked && Platform.OS !== 'web' ? 'Abrir ajustes' : 'Permitir cámara'}
-        onPress={requestAccess}
-      />
-    </>
-  );
-}
-
-function LiveCamera({ onCapture }: CameraProps) {
-  const camera = useRef<CameraView>(null);
-  const capturePending = useRef(false);
-  const [ready, setReady] = useState(false);
-  const [mountFailed, setMountFailed] = useState(false);
-  const [capturing, setCapturing] = useState(false);
-  const [error, setError] = useState('');
-
-  async function takePhoto() {
-    const session = camera.current;
-    if (!session || !ready || capturePending.current) return;
-    capturePending.current = true;
-    setCapturing(true);
-    setError('');
-    try {
-      const photo = await session.takePictureAsync();
-      if (camera.current === session) onCapture(photo.uri);
-    } catch {
-      if (camera.current === session) setError('No se pudo tomar la foto. Inténtalo de nuevo.');
-    } finally {
-      capturePending.current = false;
-      setCapturing(false);
-    }
+  if (permission?.granted) {
+    return <LiveCamera key={attempt} onCapture={onCapture} onRetry={() => setAttempt((value) => value + 1)} />;
   }
+  if (busy) return <ActivityIndicator accessible color={colors.primary} accessibilityLabel="Comprobando el permiso de cámara" />;
 
-  if (mountFailed) {
-    return (
-      <>
-        <Text accessibilityRole="alert" style={styles.message}>
-          No se pudo iniciar la cámara trasera. Comprueba que esté disponible.
-        </Text>
-        <ScannerAction label="Reintentar" onPress={() => setMountFailed(false)} />
-      </>
-    );
+  let message = 'Permite que EcoIA use la cámara para fotografiar tu residuo.';
+  let action = 'Permitir cámara';
+  if (webDenied) {
+    message = 'Abre los permisos de este sitio junto a la dirección del navegador, permite el acceso a la cámara y vuelve a comprobar el permiso.';
+    action = 'Comprobar permiso';
+  } else if (needsSettings) {
+    message = 'Activa la cámara en los ajustes del dispositivo para fotografiar tu residuo.';
+    action = 'Abrir ajustes';
   }
 
   return (
     <>
-      <Text style={styles.message}>Centra el residuo en el visor antes de tomar la foto.</Text>
-      <View style={styles.viewfinder}>
-        <CameraView
-          ref={camera}
-          facing="back"
-          mode="picture"
-          style={StyleSheet.absoluteFill}
-          onCameraReady={() => setReady(true)}
-          onMountError={() => { setReady(false); setMountFailed(true); }}
-        />
-        {!ready && <ActivityIndicator color={colors.onPrimary} accessibilityLabel="Iniciando cámara" />}
-      </View>
+      <Text style={styles.message}>{message}</Text>
       {!!error && <Text accessibilityRole="alert" style={styles.message}>{error}</Text>}
-      <ScannerAction
-        label={capturing ? 'Tomando foto…' : 'Tomar foto'}
-        disabled={!ready || capturing}
-        onPress={takePhoto}
-      />
+      <ScannerAction label={action} onPress={requestAccess} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   message: { ...type.body, color: colors.muted },
-  viewfinder: {
-    width: '100%', aspectRatio: 1, justifyContent: 'center',
-    overflow: 'hidden', borderRadius: radius.md, backgroundColor: colors.primary,
-  },
 });

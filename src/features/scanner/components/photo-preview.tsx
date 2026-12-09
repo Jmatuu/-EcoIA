@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, type } from '@/shared/constants/theme';
+import type { ScannerPhoto } from '../scanner-photo';
 import { ScannerAction } from './scanner-action';
 
-type PhotoPreviewProps = { uri: string; onRetake: () => void };
+type PhotoPreviewProps = { photo: ScannerPhoto; onRetake: () => void; onDiscard: () => void };
 
-export function PhotoPreview({ uri, onRetake }: PhotoPreviewProps) {
+export function PhotoPreview({ photo, onRetake, onDiscard }: PhotoPreviewProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
   return (
@@ -16,20 +17,22 @@ export function PhotoPreview({ uri, onRetake }: PhotoPreviewProps) {
         <Image
           accessible
           accessibilityLabel="Fotografía del residuo"
-          source={{ uri }}
+          source={photo}
+          cachePolicy="none"
           contentFit="contain"
           style={StyleSheet.absoluteFill}
           onLoad={() => setStatus('ready')}
           onError={() => setStatus('error')}
         />
         {status === 'loading' && (
-          <ActivityIndicator color={colors.onPrimary} accessibilityLabel="Cargando fotografía" />
+          <ActivityIndicator accessible color={colors.onPrimary} accessibilityLabel="Cargando fotografía" />
         )}
         {status === 'error' && (
           <Text accessibilityRole="alert" style={styles.message}>No se pudo mostrar la foto.</Text>
         )}
       </View>
       <ScannerAction label="Volver a tomar la foto" onPress={onRetake} />
+      <ScannerAction label="Descartar y volver al inicio" onPress={onDiscard} />
     </>
   );
 }
