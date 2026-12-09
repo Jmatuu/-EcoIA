@@ -1,18 +1,53 @@
 # EcoIA
 
-EcoIA es una aplicación móvil en desarrollo para ayudar a las personas a identificar residuos, consultar cómo reciclarlos y dar seguimiento a sus hábitos de reciclaje.
+EcoIA es una aplicación móvil en desarrollo orientada a fomentar el reciclaje responsable, facilitar la identificación de residuos, consultar cómo reciclarlos y dar seguimiento a los hábitos de reciclaje de las personas.
+
+## Problemática social
+
+La incorrecta clasificación de los residuos sólidos y el desconocimiento de los procesos de reciclaje contribuyen a la contaminación ambiental y dificultan el aprovechamiento de materiales reutilizables.
+
+EcoIA busca atender esta problemática mediante una herramienta tecnológica accesible que facilite la identificación de residuos, proporcione información sobre su correcta disposición y promueva hábitos sostenibles en la sociedad.
 
 ## Estado del proyecto
 
-La versión de desarrollo `0.1.0` incluye cuatro pestañas en español. Inicio muestra un resumen de actividad vacío, un consejo ecológico diario y un acceso a Escáner. Las pantallas de Escáner, Historial y Estadísticas indican que sus funcionalidades están en desarrollo. La configuración móvil establece la orientación vertical y el tema claro.
+La versión de desarrollo `0.1.0` corresponde al primer avance funcional de EcoIA, previo al lanzamiento de la versión `1.0.0`.
 
-El escaneo con cámara, la clasificación mediante IA, las instrucciones de reciclaje, el historial local y las estadísticas personales están planificados.
+### Funcionalidades implementadas
+
+- Identidad visual y sistema de diseño propio de EcoIA.
+- Pantalla de inicio con resumen inicial de actividad.
+- Consejo ecológico diario que se actualiza según la fecha local.
+- Navegación entre cuatro pestañas: Inicio, Escáner, Historial y Estadísticas.
+- Gestión de permisos de acceso a la cámara.
+- Visualización de la cámara en tiempo real.
+- Captura de fotografías de residuos.
+- Vista previa de las fotografías capturadas.
+- Opciones para repetir una fotografía o descartarla y regresar al inicio.
+- Manejo de errores durante el acceso y uso de la cámara.
+- Liberación de recursos temporales de las fotografías.
+- Interfaces iniciales de los módulos de Historial y Estadísticas.
+- Diseño adaptable a diferentes tamaños de pantalla.
+- Configuración móvil con orientación vertical y tema claro.
+
+### Funcionalidades pendientes
+
+- Integración de inteligencia artificial mediante Gemini API.
+- Identificación y clasificación automática de residuos.
+- Generación de instrucciones específicas de reciclaje.
+- Persistencia local del historial de escaneos.
+- Generación de estadísticas personales de reciclaje.
+
+El alcance de este primer avance corresponde a las funcionalidades integradas hasta el [Pull Request #5](https://github.com/Jmatuu/-EcoIA/pull/5). La clasificación automática mediante inteligencia artificial constituye el siguiente objetivo de desarrollo para alcanzar la versión `1.0.0`.
 
 ## Tecnologías
 
-La aplicación utiliza Expo SDK 58, React Native, React, TypeScript en modo estricto y Expo Router. Los componentes emplean `useState` para el estado local y `useEffect` para sincronizarse con sistemas externos.
+La aplicación utiliza Expo SDK 58, React Native, React, TypeScript en modo estricto, Expo Router y Expo Camera.
 
-Para las próximas funcionalidades se prevén React Hook Form y Zod para formularios y validación, y Expo SQLite para la persistencia local. Gemini API es el proveedor de IA previsto, sujeto a sus condiciones de uso. Las llamadas que requieran una clave se harán desde un servicio de servidor.
+Los componentes emplean `useState` para el estado local y `useEffect` para sincronizarse con sistemas externos. Expo Camera permite gestionar los permisos y realizar la captura de fotografías en dispositivos móviles.
+
+Para las próximas funcionalidades se prevén React Hook Form y Zod para formularios y validación, y Expo SQLite para la persistencia local.
+
+Gemini API es el proveedor de IA previsto, sujeto a sus condiciones de uso. Las llamadas que requieran una clave se harán desde un servicio de servidor.
 
 ## Instalación y ejecución
 
@@ -29,7 +64,7 @@ Desde la terminal de Expo, pulsa `a` para abrir Android en un emulador configura
 
 ## Arquitectura
 
-EcoIA organiza el código por funcionalidad mediante Vertical Slicing.
+EcoIA organiza el código por funcionalidad mediante Vertical Slicing, facilitando la modularidad, el mantenimiento y la incorporación de nuevas funcionalidades.
 
 | Directorio | Responsabilidad |
 | --- | --- |
@@ -40,11 +75,20 @@ EcoIA organiza el código por funcionalidad mediante Vertical Slicing.
 
 La [guía de arquitectura](docs/architecture.md) describe cómo incorporar nuevas funcionalidades.
 
+## Módulos de la aplicación
+
+| Módulo | Funcionalidad actual | Estado |
+| --- | --- | --- |
+| Inicio | Pantalla principal, resumen inicial de actividad, consejo ecológico diario y acceso al escáner. | Implementado |
+| Escáner | Permisos de cámara, captura, vista previa, repetición y descarte de fotografías. | Parcialmente implementado |
+| Historial | Interfaz inicial para la futura consulta de escaneos anteriores. | En desarrollo |
+| Estadísticas | Interfaz inicial para la futura visualización de hábitos de reciclaje. | En desarrollo |
+
 ## Roadmap
 
 | Versión | Hito | Alcance |
 | --- | --- | --- |
-| v0.1.0 | Foundation | Base en desarrollo. Identidad de la aplicación, navegación y arquitectura. |
+| v0.1.0 | Foundation | Identidad de la aplicación, navegación, arquitectura y captura de fotografías. |
 | v1.0.0 | Smart Scanner | Escaneo y clasificación de residuos mediante IA. |
 | v2.0.0 | Eco Guide | Instrucciones y consejos de reciclaje. |
 | v3.0.0 | Eco Analytics | Estadísticas personales de reciclaje. |
