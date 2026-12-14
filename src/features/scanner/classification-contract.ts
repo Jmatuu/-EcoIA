@@ -4,6 +4,8 @@ export const materialCategories = [
 
 export const recyclabilityStates = ['reciclable', 'condicional', 'no_reciclable', 'desconocida'] as const;
 
+export const maxPhotoBytes = 5 * 1024 * 1024;
+
 export type ClassificationRequest = {
   mimeType: 'image/jpeg' | 'image/png';
   bytes: Uint8Array;

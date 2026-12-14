@@ -63,7 +63,7 @@ export function ClassificationResult({ photo, result, onScanAgain, onHome }: Res
         {data?.uncertain && (
           <View style={styles.row}>
             <Icon name="info" size={20} color={colors.lime} />
-            <Text style={styles.uncertain}>Identificación incierta</Text>
+            <Text style={styles.uncertain}>Identificación incierta. Verifica el residuo antes de separarlo.</Text>
           </View>
         )}
         <Text style={styles.description}>
@@ -80,9 +80,12 @@ export function ClassificationResult({ photo, result, onScanAgain, onHome }: Res
           <View style={styles.badge}>
             <Icon name={status.icon} size={24} color={colors.lime} />
           </View>
-          <View style={styles.recyclingCopy}>
+          <View accessible style={styles.recyclingCopy}>
             <Text style={styles.label}>Reciclabilidad</Text>
             <Text style={styles.status}>{status.label}</Text>
+            {data?.recyclability === 'condicional' && (
+              <Text style={styles.note}>Reciclable bajo ciertas condiciones.</Text>
+            )}
             {data && <Text style={styles.note}>Consulta qué materiales acepta tu municipio.</Text>}
           </View>
         </View>
@@ -124,7 +127,7 @@ export function ClassificationResult({ photo, result, onScanAgain, onHome }: Res
 
 function Detail({ icon, label, value }: { icon: IconName; label: string; value: string }) {
   return (
-    <View style={styles.field}>
+    <View accessible accessibilityLabel={label + ', ' + value} style={styles.field}>
       <View style={styles.row}>
         <Icon name={icon} size={18} />
         <Text style={styles.label}>{label}</Text>

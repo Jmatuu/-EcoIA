@@ -1,57 +1,36 @@
 import { fetch } from 'expo/fetch';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { classificationEndpoint, ClassificationError, classifyPhoto } from './classification-client';
-import type { ClassificationResponse } from './classification-contract';
+import { classificationEndpoint, createAnalysis, type AnalysisState } from './classification-client';
 import type { ScannerPhoto } from './scanner-photo';
 
-type Analysis =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'success'; result: ClassificationResponse }
-  | { status: 'error'; message: string };
-
-const idle: Analysis = { status: 'idle' };
-
 export function useClassification(photo: ScannerPhoto | null, active: boolean) {
-  const [analysis, setAnalysis] = useState<Analysis>(idle);
-  const pending = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    setAnalysis(idle);
-    return () => {
-      pending.current?.abort();
-      pending.current = null;
-    };
-  }, [photo]);
+  const [analysis, setAnalysis] = useState<AnalysisState>({ status: 'idle' });
+  const [client] = useState(() => createAnalysis(classificationEndpoint({
+    platform: Platform.OS,
+    development: __DEV__,
+    origin: process.env.EXPO_PUBLIC_API_URL,
+    webOrigin: Platform.OS === 'web' ? globalThis.location?.origin : undefined,
+  }), fetch, setAnalysis));
 
   const cancel = useCallback(() => {
-    if (!pending.current) return;
-    pending.current.abort();
-    pending.current = null;
-    setAnalysis(idle);
-  }, []);
+    client.cancel();
+    setAnalysis((current) => current.status === 'loading' ? { status: 'idle' } : current);
+  }, [client]);
+
+  useEffect(() => {
+    setAnalysis({ status: 'idle' });
+    return client.cancel;
+  }, [client, photo]);
 
   useEffect(() => {
     if (!active) cancel();
   }, [active, cancel]);
 
-  async function analyze() {
-    if (!photo || !active || pending.current || analysis.status === 'success') return;
-    const controller = new AbortController();
-    pending.current = controller;
-    setAnalysis({ status: 'loading' });
-    try {
-      const endpoint = classificationEndpoint(Platform.OS, process.env.EXPO_PUBLIC_API_URL, __DEV__);
-      const result = await classifyPhoto(photo, { endpoint, signal: controller.signal, send: fetch });
-      if (pending.current === controller) setAnalysis({ status: 'success', result });
-    } catch (error) {
-      if (pending.current !== controller) return;
-      const message = error instanceof ClassificationError ? error.message : 'No se pudo analizar la foto.';
-      setAnalysis({ status: 'error', message });
-    } finally {
-      if (pending.current === controller) pending.current = null;
+  function analyze() {
+    if (photo && active && (analysis.status === 'idle' || analysis.status === 'error')) {
+      void client.start(photo);
     }
   }
 

@@ -1,10 +1,9 @@
 /// <reference types="node" />
 import { Buffer } from 'node:buffer';
 
-import type { ClassificationErrorCode, ClassificationRequest } from '../classification-contract';
+import { maxPhotoBytes, type ClassificationErrorCode, type ClassificationRequest } from '../classification-contract';
+import { parseImageMimeType } from '../classification-validation';
 import { normalizeImage } from './normalize-image';
-
-const maxBytes = 5 * 1024 * 1024;
 
 export class ImageRequestError extends Error {
   constructor(readonly status: number, readonly code: ClassificationErrorCode, message: string) {
@@ -22,13 +21,13 @@ export async function readImage(request: Request): Promise<ClassificationRequest
   if (lengthHeader !== null && !/^\d+$/.test(lengthHeader)) {
     throw new ImageRequestError(400, 'INVALID_REQUEST', 'La longitud declarada no es válida.');
   }
-  if (declared !== null && declared > maxBytes) throw tooLarge();
+  if (declared !== null && declared > maxPhotoBytes) throw tooLarge();
   if (!request.body || declared === 0) {
     throw new ImageRequestError(400, 'MISSING_IMAGE', 'Envía los bytes de una fotografía.');
   }
-  const mimeType = request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  const mimeType = parseImageMimeType(request.headers.get('content-type'));
   const encoding = request.headers.get('content-encoding')?.toLowerCase();
-  if ((mimeType !== 'image/png' && mimeType !== 'image/jpeg') || (encoding && encoding !== 'identity')) {
+  if (!mimeType || (encoding && encoding !== 'identity')) {
     throw new ImageRequestError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Envía un JPEG o PNG como cuerpo binario sin compresión HTTP.');
   }
 
@@ -41,12 +40,12 @@ export async function readImage(request: Request): Promise<ClassificationRequest
       const { value, done } = await reader.read();
       if (done) break;
       const nextSize = size + value.byteLength;
-      if (nextSize > maxBytes) throw tooLarge();
+      if (nextSize > maxPhotoBytes) throw tooLarge();
       if (declared !== null && nextSize > declared) {
         throw new ImageRequestError(400, 'INVALID_REQUEST', 'La longitud del cuerpo no coincide con la declarada.');
       }
       if (nextSize > bytes.length) {
-        const capacity = declared ?? Math.min(maxBytes, Math.max(nextSize, bytes.length * 2));
+        const capacity = declared ?? Math.min(maxPhotoBytes, Math.max(nextSize, bytes.length * 2));
         const grown = Buffer.allocUnsafe(capacity);
         bytes.copy(grown, 0, 0, size);
         bytes = grown;

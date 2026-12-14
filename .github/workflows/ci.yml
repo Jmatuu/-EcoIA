@@ -40,6 +40,9 @@ jobs:
       - name: Check TypeScript
         run: npx tsc --noEmit
 
+      - name: Test photo preparation
+        run: node scripts/test-prepare-photo.mjs
+
       - name: Test classification client
         run: node scripts/test-classification-client.mjs
 
@@ -87,9 +90,15 @@ jobs:
           done
 
           node scripts/test-classify.mjs 8081
+          node scripts/test-classification-integration.mjs 8081
 
-      - name: Export API routes
-        run: npx expo export --platform web --api-only
+      - name: Export Android, iOS, web and API routes
+        env:
+          GEMINI_API_KEY: ecoia-private-bundle-canary
+        run: npx expo export --platform all --source-maps
+
+      - name: Check client bundles for server code and credentials
+        run: node scripts/check-client-bundles.mjs
 
       - name: Test Gemini with mocked transport
         run: node scripts/test-gemini.mjs

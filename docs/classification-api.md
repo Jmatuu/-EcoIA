@@ -1,12 +1,12 @@
 # API local de clasificación de EcoIA
 
-`POST /api/classify` valida una fotografía y utiliza el proveedor seleccionado en el servidor. El modo predeterminado, `mock`, funciona sin cuenta ni conexión con Gemini. El escáner envía la foto solo al pulsar **Analizar residuo** en la vista previa.
+`POST /api/classify` valida una fotografía y utiliza el proveedor seleccionado en el servidor. El modo predeterminado, `mock`, funciona sin cuenta ni conexión con Gemini. Antes de analizar, la vista previa explica quién recibe la imagen. El escáner solo la envía al pulsar **Analizar residuo** o **Reintentar análisis**.
 
 **Resultado del análisis** muestra la misma fotografía y la procedencia de la respuesta validada. En **Modo de demostración**, la interfaz aclara que el residuo quedó sin identificar y muestra la reciclabilidad como desconocida. Para Gemini, indica la incertidumbre cuando corresponde y presenta los pasos y las advertencias recibidos. La reciclabilidad orienta al usuario y la aceptación depende del servicio municipal.
 
 ## Conexión del escáner
 
-En web, la aplicación solicita `/api/classify` en el mismo origen. En Android e iOS, configura `EXPO_PUBLIC_API_URL` en `.env.local` con el origen accesible desde el dispositivo, sin ruta, parámetros ni credenciales. La aplicación añade `/api/classify`. Reinicia Expo después de cambiar la configuración. El valor se incluye en la aplicación móvil y debe ser público.
+En web, la aplicación solicita `/api/classify` en el mismo origen. En Android e iOS, configura `EXPO_PUBLIC_API_URL` en `.env.local` con el origen accesible desde el dispositivo, sin ruta, parámetros ni credenciales. La aplicación añade `/api/classify`. La variable es pública. Si falta o es inválida, el cliente móvil detiene el análisis antes de leer la foto. Reinicia Expo después de cambiarla. En producción las tres plataformas requieren HTTPS.
 
 | Entorno de desarrollo | Origen de ejemplo |
 | --- | --- |
@@ -14,9 +14,9 @@ En web, la aplicación solicita `/api/classify` en el mismo origen. En Android e
 | Android por USB con `adb reverse tcp:8081 tcp:8081` | `http://127.0.0.1:8081` |
 | Simulador de iOS en el Mac que ejecuta Expo | `http://127.0.0.1:8081` |
 
-En un teléfono físico, el bucle local apunta al teléfono. Sin redirección por USB, utiliza un origen HTTPS privado y accesible desde el dispositivo. Un servidor iniciado con `--localhost` no admite conexiones directas desde la red local. El cliente móvil solo admite HTTP en desarrollo, sujeto a las restricciones de red del sistema operativo. No publiques el servidor de desarrollo.
+En un teléfono físico, el bucle local apunta al teléfono. Sin redirección por USB, utiliza un origen HTTPS privado y accesible desde el dispositivo. Un servidor iniciado con `--localhost` no admite conexiones directas desde la red local. El cliente móvil solo admite HTTP en desarrollo para el bucle local y direcciones IPv4 privadas, sujeto a las restricciones de red del sistema operativo. No publiques el servidor de desarrollo.
 
-El cliente comprueba el tamaño y la firma JPEG o PNG, y espera hasta 45 segundos para preparar, enviar y leer la respuesta. **Cancelar análisis**, repetir la captura, descartarla o abandonar la pantalla interrumpe la solicitud del cliente. Una petición ya recibida puede seguir procesándose en el servidor.
+El cliente comprueba el tamaño antes y después de la lectura y verifica que el tipo MIME coincida con la firma JPEG o PNG. Espera hasta 45 segundos para preparar, enviar y leer la respuesta. **Cancelar análisis**, repetir la captura, descartarla o abandonar la pantalla interrumpe la solicitud del cliente. Una petición ya recibida puede seguir procesándose en el servidor.
 
 En web, la vista previa y el envío comparten el mismo `Blob`. En Android, la cámara genera un JPEG en caché para la vista previa y los reintentos. En iOS, la vista previa usa `PictureRef` y el JPEG temporal se elimina al terminar de leerlo. El resultado conserva la foto hasta pulsar **Escanear otro residuo**, **Volver al inicio** o desmontar la pantalla. Al liberar la captura se revoca la URL web, se elimina el archivo de Android o se libera la referencia de iOS.
 
@@ -35,7 +35,7 @@ Google identifica `gemini-3.8-flash` como estable y documenta su compatibilidad 
 
 ## Ejecutar y probar
 
-Desde la raíz del repositorio, con Node 24 y las dependencias instaladas, inicia Expo en la interfaz de loopback. Para las nueve pruebas HTTP, utiliza `CLASSIFICATION_PROVIDER=mock` en el proceso que ejecuta el servidor.
+Desde la raíz del repositorio, con Node 24 y las dependencias instaladas, inicia Expo en la interfaz de loopback. Para las pruebas HTTP y de integración, utiliza `CLASSIFICATION_PROVIDER=mock` en el proceso que ejecuta el servidor.
 
 ```powershell
 $env:CLASSIFICATION_PROVIDER = 'mock'
@@ -48,19 +48,22 @@ En una segunda terminal, envía una imagen de prueba del repositorio o ejecuta l
 curl.exe -i -X POST http://127.0.0.1:8081/api/classify -H "Content-Type: image/jpeg" --data-binary "@assets/images/botanical-leaves.jpg"
 curl.exe -i -X POST http://127.0.0.1:8081/api/classify -H "Content-Type: image/png" --data-binary "@assets/images/favicon.png"
 node scripts/test-classify.mjs 8081
+node scripts/test-classification-integration.mjs 8081
 ```
 
-Las ocho pruebas del cliente usan un transporte simulado. Las cinco pruebas de presentación renderizan el componente con React Native Web y datos sintéticos. Ambas suites funcionan sin levantar el servidor.
+Las pruebas de preparación, cliente con transporte simulado y presentación con React Native Web se ejecutan sin servidor.
 
 ```powershell
+node scripts/test-prepare-photo.mjs
 node scripts/test-classification-client.mjs
 node scripts/test-classification-result.mjs
 ```
 
-Para ejecutar las doce pruebas de Gemini sin conexión a Google, exporta la ruta y ejecuta la suite con el transporte HTTP simulado. La suite usa una clave ficticia.
+Detén Expo y exporta las tres plataformas con mapas de fuentes. En CI, el paso de exportación usa una clave ficticia como marcador adicional para detectar filtraciones. La prueba de Gemini configura su propia clave ficticia y utiliza transporte simulado.
 
 ```powershell
-npx.cmd expo export --platform web --api-only
+npx.cmd expo export --platform all --source-maps
+node scripts/check-client-bundles.mjs
 node scripts/test-gemini.mjs
 ```
 

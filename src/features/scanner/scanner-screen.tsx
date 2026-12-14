@@ -82,9 +82,8 @@ export default function ScannerScreen() {
               <PhotoPreview
                 photo={photo}
                 active={active}
-                loading={analysis.status === 'loading'}
-                error={analysis.status === 'error' ? analysis.message : null}
-                onAnalyze={analyze}
+                analysis={analysis}
+                onAnalyze={() => { if (ownedPhoto.current === photo) analyze(); }}
                 onCancel={cancel}
                 onRetake={() => discardPhoto(false)}
                 onDiscard={() => discardPhoto(true)}

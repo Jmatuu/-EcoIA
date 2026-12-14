@@ -1,99 +1,146 @@
-import type { ClassificationRequest } from './classification-contract';
+import type { ClassificationErrorCode, ClassificationResponse } from './classification-contract';
 import { parseClassificationResponse } from './classification-validation';
-import { maxPhotoBytes, PhotoTooLargeError, type ScannerPhoto } from './scanner-photo';
+import { PhotoError, photoMimeType } from './prepare-photo';
+import type { ScannerPhoto } from './scanner-photo';
 
-export class ClassificationError extends Error {}
+type Environment = {
+  platform: string;
+  development: boolean;
+  origin?: string;
+  webOrigin?: string;
+};
 
 const path = '/api/classify';
-const tooLarge = 'La foto supera el límite de 5 MiB. Toma otra foto.';
-const invalidResponse = 'El servidor devolvió una respuesta inválida. Inténtalo de nuevo.';
-const timeoutMessage = 'El análisis tardó demasiado. Inténtalo de nuevo.';
+const invalidOrigin = 'No hay una dirección válida para el servidor de EcoIA.';
 
-export function classificationEndpoint(platform: string, origin: string | undefined, development: boolean) {
-  if (platform === 'web') return path;
+export function classificationEndpoint({ platform, development, origin, webOrigin }: Environment) {
+  // Never infer a photo destination from Metro, a tunnel or the device's network.
+  const base = (platform === 'web' ? webOrigin : origin)?.trim();
+  if (!base || !/^https?:\/\/[^\s/\\@?#]+\/?$/i.test(base)) return null;
   try {
-    const url = new URL(origin?.trim() ?? '');
-    const allowed = url.protocol === 'https:' || (development && url.protocol === 'http:');
-    if (allowed && url.hostname && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash) {
-      return url.origin + path;
-    }
+    const url = new URL(base);
+    const local = /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(url.hostname);
+    if (url.protocol !== 'https:' && !(development && local && url.protocol === 'http:')) return null;
+    return platform === 'web' ? path : url.origin + path;
   } catch {
-    // A native build needs an explicit backend origin.
+    return null;
   }
-  throw new ClassificationError('Falta una dirección válida para el servidor de clasificación.');
 }
 
-function imageType(body: ArrayBuffer): ClassificationRequest['mimeType'] {
-  if (body.byteLength > maxPhotoBytes) throw new ClassificationError(tooLarge);
-  const bytes = new Uint8Array(body);
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
-  if ([137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => bytes[i] === byte)) return 'image/png';
-  throw new ClassificationError('La foto debe ser una imagen JPEG o PNG válida.');
-}
+const errors = {
+  INVALID_REQUEST: 'No se pudo enviar la foto. Inténtalo de nuevo.',
+  MISSING_IMAGE: 'No se recibió la foto. Inténtalo de nuevo.',
+  UNSUPPORTED_MEDIA_TYPE: 'Solo se admiten fotos JPEG o PNG.',
+  IMAGE_TOO_LARGE: 'La foto supera el máximo de 5 MiB. Toma otra foto.',
+  INVALID_IMAGE: 'La foto no es válida o supera los 16 megapíxeles. Toma otra foto.',
+  INVALID_PROVIDER_RESPONSE: 'El servicio devolvió un resultado inválido. Inténtalo de nuevo.',
+  PROVIDER_UNAVAILABLE: 'El servicio de análisis no está disponible. Inténtalo más tarde.',
+  INTERNAL_ERROR: 'El servidor no pudo procesar la foto. Inténtalo de nuevo.',
+  PROVIDER_CONFIGURATION: 'El servicio de análisis no está configurado.',
+  PROVIDER_AUTH: 'El servidor no tiene acceso al servicio de análisis.',
+  PROVIDER_QUOTA: 'Se alcanzó el límite de análisis. Inténtalo más tarde.',
+  PROVIDER_BLOCKED: 'El proveedor bloqueó el análisis de esta imagen. Prueba con otra foto.',
+  PROVIDER_TIMEOUT: 'El análisis tardó demasiado. Inténtalo de nuevo.',
+} satisfies Record<ClassificationErrorCode, string>;
 
 function httpMessage(status: number) {
   switch (status) {
-    case 413: return tooLarge;
+    case 413: return errors.IMAGE_TOO_LARGE;
     case 400:
     case 415:
     case 422: return 'No se pudo analizar esta imagen. Prueba con otra foto.';
-    case 429: return 'Hay demasiadas solicitudes. Inténtalo más tarde.';
+    case 429: return errors.PROVIDER_QUOTA;
     case 408:
-    case 504: return timeoutMessage;
-    default: return 'El servicio de clasificación no está disponible. Inténtalo más tarde.';
+    case 504: return errors.PROVIDER_TIMEOUT;
+    default: return errors.PROVIDER_UNAVAILABLE;
   }
 }
 
-type RequestOptions = {
-  endpoint: string;
-  signal: AbortSignal;
-  send: (url: string, init: RequestInit) => Promise<Response>;
-};
+async function responseError(response: Response) {
+  // Only use known codes from JSON. Never show messages supplied by a proxy or provider.
+  if (response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() === 'application/json') {
+    const body: unknown = await response.json().catch(() => null);
+    if (body && typeof body === 'object' && 'error' in body && body.error && typeof body.error === 'object') {
+      const error = body.error;
+      if ('code' in error && typeof error.code === 'string' && Object.hasOwn(errors, error.code)
+        && 'message' in error && typeof error.message === 'string') {
+        return errors[error.code as ClassificationErrorCode];
+      }
+    }
+  } else {
+    void response.body?.cancel().catch(() => {});
+  }
+  return httpMessage(response.status);
+}
 
-async function postPhoto(photo: ScannerPhoto, { endpoint, signal, send }: RequestOptions) {
+export type AnalysisState =
+  | { status: 'idle' | 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'success'; result: ClassificationResponse };
+
+type Transport = (url: string, init: RequestInit) => Promise<Response>;
+
+async function classifyPhoto(photo: ScannerPhoto, endpoint: string, send: Transport, signal: AbortSignal): Promise<AnalysisState> {
   const body = await photo.read().catch((error: unknown) => {
-    throw new ClassificationError(error instanceof PhotoTooLargeError
-      ? tooLarge : 'No se pudo preparar la imagen. Vuelve a tomar la foto.');
+    if (error instanceof PhotoError) throw error;
+    throw new PhotoError('No se pudo preparar la foto. Inténtalo de nuevo.');
   });
-  // Native encoding cannot be interrupted. Never upload its result after cancellation.
-  signal.throwIfAborted();
+  // A cancelled capture may finish encoding after a retry has started.
+  if (signal.aborted) return { status: 'idle' };
   const response = await send(endpoint, {
-    method: 'POST', body, headers: { 'Content-Type': imageType(body) },
+    method: 'POST', headers: { 'Content-Type': photoMimeType(body) }, body,
     signal, redirect: 'error', credentials: 'omit',
   });
-  if (signal.aborted || response.status !== 200) {
-    // The client only needs the status, never private error bodies or late results.
+  if (signal.aborted) {
     void response.body?.cancel().catch(() => {});
-    signal.throwIfAborted();
-    throw new ClassificationError(httpMessage(response.status));
+    return { status: 'idle' };
   }
-  const json: unknown = await response.json();
+  if (response.status !== 200) return { status: 'error', message: await responseError(response) };
+  const json: unknown = await response.json().catch(() => null);
   const result = parseClassificationResponse(json);
-  if (!result) throw new ClassificationError(invalidResponse);
-  return result;
+  return result ? { status: 'success', result } : { status: 'error', message: errors.INVALID_PROVIDER_RESPONSE };
 }
 
-export async function classifyPhoto(photo: ScannerPhoto, options: RequestOptions) {
-  const { signal } = options;
-  signal.throwIfAborted();
-  const request = new AbortController();
-  const aborted = new Promise<never>((_, reject) => {
-    request.signal.onabort = () => reject(request.signal.reason);
-  });
-  const cancel = () => request.abort();
-  signal.addEventListener('abort', cancel);
-  const timer = setTimeout(cancel, 45_000);
-  try {
-    return await Promise.race([postPhoto(photo, { ...options, signal: request.signal }), aborted]);
-  } catch (error) {
-    signal.throwIfAborted();
-    if (request.signal.aborted) throw new ClassificationError(timeoutMessage);
-    if (error instanceof ClassificationError) throw error;
-    if (error instanceof SyntaxError) throw new ClassificationError(invalidResponse);
-    throw new ClassificationError('No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.');
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', cancel);
-    request.signal.onabort = null;
+export function createAnalysis(
+  endpoint: string | null,
+  send: Transport,
+  update: (state: AnalysisState) => void,
+  timeoutMs = 45_000,
+) {
+  let active: AbortController | undefined;
+
+  function cancel() {
+    const previous = active;
+    active = undefined;
+    previous?.abort();
   }
+
+  async function start(photo: ScannerPhoto) {
+    if (active) return;
+    if (!endpoint) return update({ status: 'error', message: invalidOrigin });
+    const request = new AbortController();
+    active = request;
+    update({ status: 'loading' });
+
+    // Settle even when a native read or transport ignores the abort signal.
+    const aborted = new Promise<AnalysisState>((resolve) => {
+      request.signal.onabort = () => resolve({ status: 'error', message: errors.PROVIDER_TIMEOUT });
+    });
+    const timer = setTimeout(() => request.abort(), timeoutMs);
+    try {
+      const state = await Promise.race([classifyPhoto(photo, endpoint, send, request.signal), aborted]);
+      if (active === request) update(state);
+    } catch (error) {
+      if (active !== request) return;
+      const message = error instanceof PhotoError ? error.message
+        : 'No se pudo conectar con EcoIA. Comprueba tu conexión e inténtalo de nuevo.';
+      update({ status: 'error', message });
+    } finally {
+      clearTimeout(timer);
+      request.signal.onabort = null;
+      if (active === request) active = undefined;
+    }
+  }
+
+  return { start, cancel };
 }

@@ -17,7 +17,7 @@ La versión de desarrollo sigue siendo `0.1.0`. El objetivo actual es **Smart Sc
 - Inicio con un resumen inicial de actividad y un consejo ecológico que cambia según la fecha local.
 - Navegación inferior entre Inicio, Escáner, Historial y Estadísticas, con tema claro y diseño adaptable.
 - Gestión de permisos, cámara en directo, captura, vista previa, repetición y descarte de la foto.
-- Envío de la foto al pulsar **Analizar residuo**, con indicador de carga, cancelación, manejo de errores y reintentos.
+- Aviso de privacidad antes del envío. La foto se envía al pulsar **Analizar residuo** o **Reintentar análisis**, con indicador de carga, cancelación y manejo de errores.
 - Clasificación en el servidor mediante un proveedor de demostración o la integración opcional con Gemini.
 - Resultado con foto, procedencia, nombre, categoría, material probable, reciclabilidad y descripción. Si la respuesta incluye instrucciones o advertencias, se muestran junto con la indicación de incertidumbre cuando corresponde.
 - Foco accesible al pasar a la vista previa y al resultado. **Escanear otro residuo** y **Volver al inicio** liberan la fotografía temporal y reinician el análisis.
@@ -59,7 +59,7 @@ Para cambiar la configuración, copia [`.env.example`](.env.example) a `.env.loc
 | Variable | Uso |
 | --- | --- |
 | `CLASSIFICATION_PROVIDER` | `mock` por defecto. Permite probar el flujo completo sin claves ni llamadas a Google. `gemini` habilita el envío de la foto procesada a Google. |
-| `EXPO_PUBLIC_API_URL` | Solo móvil. Indica el origen sin rutas ni credenciales. En el emulador de Android Studio usa `http://10.0.2.2:8081` y en el simulador de iOS del mismo Mac, `http://127.0.0.1:8081`. En web se usa el mismo origen. |
+| `EXPO_PUBLIC_API_URL` | Obligatoria para analizar en móvil. Indica el origen sin rutas ni credenciales. En el emulador de Android Studio usa `http://10.0.2.2:8081` y en el simulador de iOS del mismo Mac, `http://127.0.0.1:8081`. La web usa su propio origen. En producción se exige HTTPS en todas las plataformas. |
 | `GEMINI_API_KEY` | Clave privada del servidor, necesaria solo para `gemini`. Nunca la incluyas en Git ni en una variable `EXPO_PUBLIC_*`. |
 | `GEMINI_MODEL` y `GEMINI_TIMEOUT_MS` | Modelo y plazo de respuesta del proveedor. Los valores predeterminados figuran en `.env.example`. |
 
@@ -91,7 +91,7 @@ La [guía de arquitectura](docs/architecture.md) describe el ciclo de una clasif
 
 ## Pruebas automatizadas
 
-El [workflow de CI](.github/workflows/ci.yml) ejecuta el check **EcoIA checks** en los Pull Requests hacia `main`, en los pushes a `main` y al iniciarlo manualmente. Comprueba TypeScript y ejecuta **34 pruebas** sin solicitudes reales a Gemini.
+El [workflow de CI](.github/workflows/ci.yml) ejecuta el check **EcoIA checks** en los Pull Requests hacia `main`, en los pushes a `main` y al iniciarlo manualmente. Comprueba TypeScript, ejecuta las pruebas sin solicitudes reales a Gemini y revisa las exportaciones de Android, iOS y web.
 
 Para reproducirlas, inicia una instancia de Expo en el puerto 8081 con el proveedor simulado. Si ya tienes Expo abierto en ese puerto, detenlo antes de continuar.
 
@@ -103,19 +103,22 @@ En PowerShell, ejecuta `$env:CLASSIFICATION_PROVIDER = 'mock'` y luego `npx.cmd 
 
 ```bash
 npx tsc --noEmit
+node scripts/test-prepare-photo.mjs
 node scripts/test-classification-client.mjs
 node scripts/test-classification-result.mjs
 node scripts/test-classify.mjs 8081
+node scripts/test-classification-integration.mjs 8081
 ```
 
-Detén Expo con Ctrl+C y exporta las rutas API para las pruebas del proveedor.
+Detén Expo con Ctrl+C y exporta la aplicación y las rutas API con mapas de fuentes.
 
 ```bash
-npx expo export --platform web --api-only
+npx expo export --platform all --source-maps
+node scripts/check-client-bundles.mjs
 node scripts/test-gemini.mjs
 ```
 
-Las suites cubren 8 casos del cliente, 5 de presentación con datos sintéticos, 9 casos HTTP contra el servidor local y 12 casos de Gemini con transporte simulado. Las pruebas automatizadas dejan pendiente la comprobación de la cámara y los lectores de pantalla en dispositivos físicos.
+Las pruebas de integración envían imágenes del repositorio desde el cliente al servidor local en modo `mock`. Las pruebas de Gemini sustituyen el transporte HTTP. En CI, la exportación usa una clave ficticia para detectar filtraciones junto con otras señales de credenciales o código del servidor en los bundles y sus mapas. La cámara y los lectores de pantalla requieren también comprobaciones en dispositivos físicos.
 
 ## Roadmap
 

@@ -3,14 +3,14 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, type } from '@/shared/constants/theme';
+import type { AnalysisState } from '../classification-client';
 import type { ScannerPhoto } from '../scanner-photo';
 import { ScannerAction } from './scanner-action';
 
 type PhotoPreviewProps = {
   photo: ScannerPhoto;
   active: boolean;
-  loading: boolean;
-  error: string | null;
+  analysis: AnalysisState;
   onAnalyze: () => void;
   onCancel: () => void;
   onRetake: () => void;
@@ -18,14 +18,16 @@ type PhotoPreviewProps = {
 };
 
 export function PhotoPreview({
-  photo, active, loading, error, onAnalyze, onCancel, onRetake, onDiscard,
+  photo, active, analysis, onAnalyze, onCancel, onRetake, onDiscard,
 }: PhotoPreviewProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const message = loading ? 'Analizando residuo…' : error;
+  const loading = analysis.status === 'loading';
+  const error = analysis.status === 'error' ? analysis.message : null;
+  const message = loading ? 'Analizando la foto…' : error;
 
   useEffect(() => {
-    if (message && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
-  }, [message]);
+    if (active && message && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
+  }, [active, message]);
 
   return (
     <>
@@ -47,6 +49,12 @@ export function PhotoPreview({
           <Text accessibilityRole="alert" style={styles.message}>No se pudo mostrar la foto.</Text>
         )}
       </View>
+      {!loading && (
+        <Text style={styles.privacy}>
+          Al analizar, envías la foto al servidor de EcoIA. En modo de demostración se procesa allí.
+          En modo Gemini también se envía a Google. Evita incluir rostros o datos personales.
+        </Text>
+      )}
       {!!message && (
         <Text
           role={error ? 'alert' : 'status'}
@@ -80,5 +88,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden', borderRadius: radius.md, backgroundColor: colors.primary,
   },
   message: { ...type.body, color: colors.onPrimary },
+  privacy: { ...type.body, color: colors.text },
   feedback: { ...type.body, color: colors.primary },
 });

@@ -6,34 +6,33 @@ export type ScannerPhoto = {
   release: () => void;
 };
 
-export const maxPhotoBytes = 5 * 1024 * 1024;
-
-export class PhotoTooLargeError extends Error {}
-
-export async function readPhotoBytes(image: Pick<Blob, 'size' | 'arrayBuffer'>) {
-  if (image.size > maxPhotoBytes) throw new PhotoTooLargeError();
-  return image.arrayBuffer();
-}
-
-// Aborting an upload cannot stop a native file read or PictureRef conversion.
+// Reuse a successful conversion until discard. A native read cannot be aborted.
 export function managePhotoReads(photo: ScannerPhoto): ScannerPhoto {
-  let pending: Promise<ArrayBuffer> | null = null;
+  let cached: Promise<ArrayBuffer> | undefined;
+  let reading = false;
   let released = false;
 
   return {
     source: photo.source,
     read() {
-      if (released) return Promise.reject(new Error('La foto ya no está disponible.'));
-      pending ??= photo.read().finally(() => {
-        pending = null;
-        if (released) releasePhoto(photo);
-      });
-      return pending;
+      if (released) return Promise.reject(new Error('La foto ya se descartó.'));
+      if (!cached) {
+        reading = true;
+        cached = photo.read().catch((error: unknown) => {
+          cached = undefined;
+          throw error;
+        }).finally(() => {
+          reading = false;
+          if (released) releasePhoto(photo);
+        });
+      }
+      return cached;
     },
     release() {
       if (released) return;
-      if (!pending) photo.release();
+      if (!reading) photo.release();
       released = true;
+      cached = undefined;
     },
   };
 }
