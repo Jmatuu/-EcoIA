@@ -40,6 +40,9 @@ jobs:
       - name: Check TypeScript
         run: npx tsc --noEmit
 
+      - name: Test photo preparation
+        run: node scripts/test-prepare-photo.mjs
+
       - name: Test classification over HTTP
         timeout-minutes: 5
         shell: bash

@@ -17,7 +17,7 @@ export function PhotoPreview({ photo, onRetake, onDiscard }: PhotoPreviewProps) 
         <Image
           accessible
           accessibilityLabel="Fotografía del residuo"
-          source={photo}
+          source={photo.source}
           cachePolicy="none"
           contentFit="contain"
           style={StyleSheet.absoluteFill}

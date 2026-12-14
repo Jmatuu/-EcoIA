@@ -1,14 +1,16 @@
 import type { PictureRef } from 'expo-camera';
 
-export type ScannerPhoto = PictureRef | string;
+import type { ClassificationRequest } from './classification-contract';
+
+export type ScannerPhoto = {
+  source: PictureRef | string;
+  prepare: () => Promise<ClassificationRequest>;
+  release: () => void;
+};
 
 export function releasePhoto(photo: ScannerPhoto): boolean {
   try {
-    if (typeof photo !== 'string') {
-      photo.release();
-    } else if (photo.startsWith('blob:')) {
-      URL.revokeObjectURL(photo);
-    }
+    photo.release();
     return true;
   } catch {
     console.warn('No se pudo liberar la fotografía temporal del escáner.');

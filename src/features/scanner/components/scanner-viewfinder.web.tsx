@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef } from 'react';
 
+import { fromBlob } from '../prepare-photo';
 import type { ViewfinderProps } from './scanner-viewfinder';
 
 export function ScannerViewfinder({ ref, onReady, onError }: ViewfinderProps) {
@@ -49,7 +50,7 @@ export function ScannerViewfinder({ ref, onReady, onError }: ViewfinderProps) {
       context.drawImage(element, 0, 0);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg'));
       if (!blob) throw new Error('No se pudo crear la foto.');
-      return URL.createObjectURL(blob);
+      return fromBlob(blob);
     },
   }), []);
 
