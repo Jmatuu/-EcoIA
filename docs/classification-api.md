@@ -1,6 +1,8 @@
 # API local de clasificación de EcoIA
 
-`POST /api/classify` valida una fotografía y utiliza el proveedor seleccionado en el servidor. El modo predeterminado, `mock`, funciona sin cuenta ni conexión con Gemini. El escáner envía la foto solo al pulsar **Analizar residuo** en la vista previa. La confirmación indica si la respuesta es simulada o procede de Gemini.
+`POST /api/classify` valida una fotografía y utiliza el proveedor seleccionado en el servidor. El modo predeterminado, `mock`, funciona sin cuenta ni conexión con Gemini. El escáner envía la foto solo al pulsar **Analizar residuo** en la vista previa.
+
+**Resultado del análisis** muestra la misma fotografía y la procedencia de la respuesta validada. En **Modo de demostración**, la interfaz aclara que el residuo quedó sin identificar y muestra la reciclabilidad como desconocida. Para Gemini, indica la incertidumbre cuando corresponde y presenta los pasos y las advertencias recibidos. La reciclabilidad orienta al usuario y la aceptación depende del servicio municipal.
 
 ## Conexión del escáner
 
@@ -16,7 +18,7 @@ En un teléfono físico, el bucle local apunta al teléfono. Sin redirección po
 
 El cliente comprueba el tamaño y la firma JPEG o PNG, y espera hasta 45 segundos para preparar, enviar y leer la respuesta. **Cancelar análisis**, repetir la captura, descartarla o abandonar la pantalla interrumpe la solicitud del cliente. Una petición ya recibida puede seguir procesándose en el servidor.
 
-En web, la vista previa y el envío comparten el mismo `Blob`. En Android, la cámara genera un JPEG en caché para la vista previa y los reintentos. Al soltar la foto se elimina ese archivo o se revoca la URL web. En iOS, la vista previa usa `PictureRef` y el JPEG temporal se elimina al terminar de leerlo.
+En web, la vista previa y el envío comparten el mismo `Blob`. En Android, la cámara genera un JPEG en caché para la vista previa y los reintentos. En iOS, la vista previa usa `PictureRef` y el JPEG temporal se elimina al terminar de leerlo. El resultado conserva la foto hasta pulsar **Escanear otro residuo**, **Volver al inicio** o desmontar la pantalla. Al liberar la captura se revoca la URL web, se elimina el archivo de Android o se libera la referencia de iOS.
 
 ## Configuración del servidor
 
@@ -36,6 +38,7 @@ Google identifica `gemini-3.8-flash` como estable y documenta su compatibilidad 
 Desde la raíz del repositorio, con Node 24 y las dependencias instaladas, inicia Expo en la interfaz de loopback. Para las nueve pruebas HTTP, utiliza `CLASSIFICATION_PROVIDER=mock` en el proceso que ejecuta el servidor.
 
 ```powershell
+$env:CLASSIFICATION_PROVIDER = 'mock'
 npx.cmd expo start --localhost --port 8081
 ```
 
@@ -47,13 +50,14 @@ curl.exe -i -X POST http://127.0.0.1:8081/api/classify -H "Content-Type: image/p
 node scripts/test-classify.mjs 8081
 ```
 
-La suite del cliente utiliza un transporte simulado y no necesita un servidor en ejecución.
+Las ocho pruebas del cliente usan un transporte simulado. Las cinco pruebas de presentación renderizan el componente con React Native Web y datos sintéticos. Ambas suites funcionan sin levantar el servidor.
 
 ```powershell
 node scripts/test-classification-client.mjs
+node scripts/test-classification-result.mjs
 ```
 
-Para probar la integración Gemini sin conexión a Google, exporta el handler y ejecuta la suite con el transporte HTTP simulado. La suite usa una clave ficticia.
+Para ejecutar las doce pruebas de Gemini sin conexión a Google, exporta la ruta y ejecuta la suite con el transporte HTTP simulado. La suite usa una clave ficticia.
 
 ```powershell
 npx.cmd expo export --platform web --api-only

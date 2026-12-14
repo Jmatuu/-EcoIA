@@ -14,7 +14,7 @@ type Analysis =
 
 const idle: Analysis = { status: 'idle' };
 
-export function useClassification(photo: ScannerPhoto, active: boolean) {
+export function useClassification(photo: ScannerPhoto | null, active: boolean) {
   const [analysis, setAnalysis] = useState<Analysis>(idle);
   const pending = useRef<AbortController | null>(null);
 
@@ -38,7 +38,7 @@ export function useClassification(photo: ScannerPhoto, active: boolean) {
   }, [active, cancel]);
 
   async function analyze() {
-    if (!active || pending.current || analysis.status === 'success') return;
+    if (!photo || !active || pending.current || analysis.status === 'success') return;
     const controller = new AbortController();
     pending.current = controller;
     setAnalysis({ status: 'loading' });

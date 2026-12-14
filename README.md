@@ -1,6 +1,6 @@
 # EcoIA
 
-EcoIA es una aplicación móvil en desarrollo orientada a fomentar el reciclaje responsable, facilitar la identificación de residuos, consultar cómo reciclarlos y dar seguimiento a los hábitos de reciclaje de las personas.
+EcoIA es una aplicación para Android, iOS y web que permite fotografiar un residuo, solicitar su clasificación y consultar las instrucciones de reciclaje disponibles. De forma predeterminada usa una demostración sin identificación real.
 
 ## Problemática social
 
@@ -10,79 +10,112 @@ EcoIA busca atender esta problemática mediante una herramienta tecnológica acc
 
 ## Estado del proyecto
 
-La versión de desarrollo `0.1.0` corresponde al primer avance funcional de EcoIA, previo al lanzamiento de la versión `1.0.0`.
+La versión de desarrollo sigue siendo `0.1.0`. El objetivo actual es **Smart Scanner**. La versión `1.0.0` está pendiente de lanzamiento.
 
 ### Funcionalidades implementadas
 
-- Identidad visual y sistema de diseño propio de EcoIA.
-- Pantalla de inicio con resumen inicial de actividad.
-- Consejo ecológico diario que se actualiza según la fecha local.
-- Navegación entre cuatro pestañas: Inicio, Escáner, Historial y Estadísticas.
-- Gestión de permisos de acceso a la cámara.
-- Visualización de la cámara en tiempo real.
-- Captura de fotografías de residuos.
-- Vista previa de las fotografías capturadas.
-- Opciones para repetir una fotografía o descartarla y regresar al inicio.
-- Manejo de errores durante el acceso y uso de la cámara.
-- Liberación de recursos temporales de las fotografías.
-- Interfaces iniciales de los módulos de Historial y Estadísticas.
-- Diseño adaptable a diferentes tamaños de pantalla.
-- Configuración móvil con orientación vertical y tema claro.
+- Inicio con un resumen inicial de actividad y un consejo ecológico que cambia según la fecha local.
+- Navegación inferior entre Inicio, Escáner, Historial y Estadísticas, con tema claro y diseño adaptable.
+- Gestión de permisos, cámara en directo, captura, vista previa, repetición y descarte de la foto.
+- Envío de la foto al pulsar **Analizar residuo**, con indicador de carga, cancelación, manejo de errores y reintentos.
+- Clasificación en el servidor mediante un proveedor de demostración o la integración opcional con Gemini.
+- Resultado con foto, procedencia, nombre, categoría, material probable, reciclabilidad y descripción. Si la respuesta incluye instrucciones o advertencias, se muestran junto con la indicación de incertidumbre cuando corresponde.
+- Foco accesible al pasar a la vista previa y al resultado. **Escanear otro residuo** y **Volver al inicio** liberan la fotografía temporal y reinician el análisis.
+
+En **Modo de demostración** la aplicación indica que no identificó el residuo. La categoría y el material quedan sin determinar y la reciclabilidad figura como desconocida. Cuando se usa Gemini, la información sobre reciclabilidad es orientativa. Consulta qué materiales acepta tu municipio.
 
 ### Funcionalidades pendientes
 
-- Integración de inteligencia artificial mediante Gemini API.
-- Identificación y clasificación automática de residuos.
-- Generación de instrucciones específicas de reciclaje.
-- Persistencia local del historial de escaneos.
-- Generación de estadísticas personales de reciclaje.
-
-El alcance de este primer avance corresponde a las funcionalidades integradas hasta el [Pull Request #5](https://github.com/Jmatuu/-EcoIA/pull/5). La clasificación automática mediante inteligencia artificial constituye el siguiente objetivo de desarrollo para alcanzar la versión `1.0.0`.
+- Historial persistente de escaneos.
+- Estadísticas personales basadas en escaneos guardados.
+- Autenticación y controles de uso antes de exponer la API a internet.
 
 ## Tecnologías
 
-La aplicación utiliza Expo SDK 58, React Native, React, TypeScript en modo estricto, Expo Router y Expo Camera.
-
-Los componentes emplean `useState` para el estado local y `useEffect` para sincronizarse con sistemas externos. Expo Camera permite gestionar los permisos y realizar la captura de fotografías en dispositivos móviles.
-
-Para las próximas funcionalidades se prevén React Hook Form y Zod para formularios y validación, y Expo SQLite para la persistencia local.
-
-Gemini API es el proveedor de IA previsto, sujeto a sus condiciones de uso. Las llamadas que requieran una clave se harán desde un servicio de servidor.
+- **Aplicación** · Expo SDK 58, React Native 0.88, React 19, React Native Web, TypeScript en modo estricto y Expo Router.
+- **Cámara e interfaz** · Expo Camera, Expo Image, Expo FileSystem y Expo Symbols.
+- **Clasificación** · `expo/fetch` en el cliente, rutas API de Expo Router sobre Node.js, Sharp para procesar imágenes y una integración REST opcional con Gemini en el servidor.
+- **Verificación** · TypeScript, `node:test`, React DOM para las pruebas de presentación y GitHub Actions para integración continua.
 
 ## Instalación y ejecución
 
-Con Git, Node.js 24.3 o posterior de la serie 24 y npm instalados, clona el repositorio e inicia el servidor de desarrollo.
+Usa Git, Node.js 24.3 o posterior de la serie 24 y npm. El entorno verificado usa Node.js 24.22.0 y npm 11.19.1. Instala las dependencias en la plataforma que ejecutará el servidor para que Sharp disponga de su binario nativo.
 
 ```bash
 git clone https://github.com/Jmatuu/-EcoIA.git ecoia
 cd ecoia
 npm ci
-npm start
+npx expo start --localhost --port 8081
 ```
 
-Desde la terminal de Expo, pulsa `a` para abrir Android en un emulador configurado, `i` para abrir el simulador de iOS en macOS con Xcode, o `w` para abrir la versión web.
+En una instalación nueva, pulsa `w` en la terminal de Expo para probar la versión web con el proveedor de demostración. Concede permiso a la cámara. Para Android, configura la conexión móvil y pulsa `a` con un emulador disponible. Para iOS, usa `i` en macOS con Xcode. En PowerShell puedes usar `npm.cmd` y `npx.cmd`.
+
+### Configuración del backend
+
+Expo sirve la aplicación y `POST /api/classify` en el mismo proceso de desarrollo. La API acepta una imagen JPEG o PNG de hasta 5 MiB y 16 millones de píxeles. El servidor valida la imagen y elimina sus metadatos antes de entregarla al proveedor.
+
+Para cambiar la configuración, copia [`.env.example`](.env.example) a `.env.local` si ese archivo todavía no existe. Reinicia Expo después de editarlo.
+
+| Variable | Uso |
+| --- | --- |
+| `CLASSIFICATION_PROVIDER` | `mock` por defecto. Permite probar el flujo completo sin claves ni llamadas a Google. `gemini` habilita el envío de la foto procesada a Google. |
+| `EXPO_PUBLIC_API_URL` | Solo móvil. Indica el origen sin rutas ni credenciales. En el emulador de Android Studio usa `http://10.0.2.2:8081` y en el simulador de iOS del mismo Mac, `http://127.0.0.1:8081`. En web se usa el mismo origen. |
+| `GEMINI_API_KEY` | Clave privada del servidor, necesaria solo para `gemini`. Nunca la incluyas en Git ni en una variable `EXPO_PUBLIC_*`. |
+| `GEMINI_MODEL` y `GEMINI_TIMEOUT_MS` | Modelo y plazo de respuesta del proveedor. Los valores predeterminados figuran en `.env.example`. |
+
+En un teléfono físico, `localhost` apunta al propio teléfono. Consulta la [guía de la API](docs/classification-api.md) para configurar la redirección USB en Android o un origen HTTPS privado accesible desde el dispositivo. Mantén el servidor de desarrollo fuera de internet. Usa Gemini únicamente con fotos que tengas autorización para compartir.
 
 ## Arquitectura
 
-EcoIA organiza el código por funcionalidad mediante Vertical Slicing, facilitando la modularidad, el mantenimiento y la incorporación de nuevas funcionalidades.
+EcoIA organiza el código por funcionalidad mediante Vertical Slicing.
 
 | Directorio | Responsabilidad |
 | --- | --- |
-| `src/app/` | Define las rutas y el layout de Expo Router. Cada ruta delega en la pantalla correspondiente. |
-| `src/features/` | Agrupa cada pantalla con sus componentes y lógica. Los módulos actuales son `home`, `scanner`, `history` y `statistics`. |
-| `src/shared/` | Reúne componentes, hooks y constantes que se comparten entre funcionalidades. |
-| `assets/` | Contiene los recursos gráficos de la aplicación. |
+| `src/app/` | Rutas de pantalla, layout y ruta API de Expo Router. |
+| `src/features/` | Pantallas, componentes y lógica de `home`, `scanner`, `history` y `statistics`. |
+| `src/features/scanner/server/` | Procesamiento de imágenes, configuración y proveedores de clasificación. |
+| `src/shared/` | Componentes, hooks y constantes que se comparten entre funcionalidades. |
+| `assets/` | Recursos gráficos locales. |
+| `scripts/` | Pruebas automatizadas y herramientas del proyecto. |
 
-La [guía de arquitectura](docs/architecture.md) describe cómo incorporar nuevas funcionalidades.
+La [guía de arquitectura](docs/architecture.md) describe el ciclo de una clasificación y cómo incorporar nuevas funcionalidades.
 
 ## Módulos de la aplicación
 
 | Módulo | Funcionalidad actual | Estado |
 | --- | --- | --- |
-| Inicio | Pantalla principal, resumen inicial de actividad, consejo ecológico diario y acceso al escáner. | Implementado |
-| Escáner | Permisos de cámara, captura, vista previa, repetición y descarte de fotografías. | Parcialmente implementado |
-| Historial | Interfaz inicial para la futura consulta de escaneos anteriores. | En desarrollo |
-| Estadísticas | Interfaz inicial para la futura visualización de hábitos de reciclaje. | En desarrollo |
+| Inicio | Portada, resumen inicial sin datos persistidos, consejo diario y acceso al escáner. | Implementado |
+| Escáner | Captura, vista previa, análisis bajo demanda y resultado con procedencia. | Implementado con demostración predeterminada y Gemini opcional |
+| Historial | Pantalla inicial sin escaneos guardados. | Pendiente de persistencia |
+| Estadísticas | Pantalla inicial sin cálculo de métricas personales. | Pendiente de implementación |
+
+## Pruebas automatizadas
+
+El [workflow de CI](.github/workflows/ci.yml) ejecuta el check **EcoIA checks** en los Pull Requests hacia `main`, en los pushes a `main` y al iniciarlo manualmente. Comprueba TypeScript y ejecuta **34 pruebas** sin solicitudes reales a Gemini.
+
+Para reproducirlas, inicia una instancia de Expo en el puerto 8081 con el proveedor simulado. Si ya tienes Expo abierto en ese puerto, detenlo antes de continuar.
+
+```bash
+CLASSIFICATION_PROVIDER=mock npx expo start --localhost --port 8081
+```
+
+En PowerShell, ejecuta `$env:CLASSIFICATION_PROVIDER = 'mock'` y luego `npx.cmd expo start --localhost --port 8081`. Cuando Metro esté listo, ejecuta en otra terminal desde la raíz del proyecto los siguientes comandos.
+
+```bash
+npx tsc --noEmit
+node scripts/test-classification-client.mjs
+node scripts/test-classification-result.mjs
+node scripts/test-classify.mjs 8081
+```
+
+Detén Expo con Ctrl+C y exporta las rutas API para las pruebas del proveedor.
+
+```bash
+npx expo export --platform web --api-only
+node scripts/test-gemini.mjs
+```
+
+Las suites cubren 8 casos del cliente, 5 de presentación con datos sintéticos, 9 casos HTTP contra el servidor local y 12 casos de Gemini con transporte simulado. Las pruebas automatizadas dejan pendiente la comprobación de la cámara y los lectores de pantalla en dispositivos físicos.
 
 ## Roadmap
 
@@ -97,6 +130,6 @@ La [guía de arquitectura](docs/architecture.md) describe cómo incorporar nueva
 
 1. Lee [AGENTS.md](AGENTS.md) y trabaja en una rama independiente para cada tarea.
 2. Limita los cambios al alcance acordado. Justifica cualquier dependencia nueva y solicita aprobación antes de instalarla.
-3. Revisa el diff y `git status --short`. Ejecuta `npx tsc --noEmit` para validar los tipos y comprueba el comportamiento afectado en Android e iOS. Para cambios de configuración, revisa también `npx expo config --type public`.
+3. Revisa y actualiza la documentación afectada en cada tarea. Revisa el diff y `git status --short`. Ejecuta `npx tsc --noEmit` para validar los tipos y comprueba el comportamiento afectado en Android e iOS. Para cambios de configuración, revisa también `npx expo config --type public`.
 4. Solicita autorización explícita antes de cada commit, push o merge. Usa Conventional Commits y somete los cambios a revisión mediante un Pull Request en GitHub.
-5. Publica las versiones del proyecto mediante GitHub Releases.
+5. Conserva la versión actual hasta que se autorice el lanzamiento mediante GitHub Releases.

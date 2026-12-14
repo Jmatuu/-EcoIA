@@ -4,23 +4,24 @@ import { AccessibilityInfo, ActivityIndicator, Platform, StyleSheet, Text, View 
 
 import { colors, radius, type } from '@/shared/constants/theme';
 import type { ScannerPhoto } from '../scanner-photo';
-import { useClassification } from '../use-classification';
 import { ScannerAction } from './scanner-action';
 
-type PhotoPreviewProps = { photo: ScannerPhoto; active: boolean; onRetake: () => void; onDiscard: () => void };
+type PhotoPreviewProps = {
+  photo: ScannerPhoto;
+  active: boolean;
+  loading: boolean;
+  error: string | null;
+  onAnalyze: () => void;
+  onCancel: () => void;
+  onRetake: () => void;
+  onDiscard: () => void;
+};
 
-export function PhotoPreview({ photo, active, onRetake, onDiscard }: PhotoPreviewProps) {
+export function PhotoPreview({
+  photo, active, loading, error, onAnalyze, onCancel, onRetake, onDiscard,
+}: PhotoPreviewProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const { analysis, analyze, cancel } = useClassification(photo, active);
-  const loading = analysis.status === 'loading';
-  let message = '';
-  if (loading) message = 'Analizando residuo…';
-  if (analysis.status === 'error') message = analysis.message;
-  if (analysis.status === 'success') {
-    message = analysis.result.source.simulated
-      ? 'Prueba completada. La respuesta es simulada y no identifica el residuo.'
-      : 'Análisis completado. Se recibió una clasificación de Gemini.';
-  }
+  const message = loading ? 'Analizando residuo…' : error;
 
   useEffect(() => {
     if (message && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
@@ -48,28 +49,27 @@ export function PhotoPreview({ photo, active, onRetake, onDiscard }: PhotoPrevie
       </View>
       {!!message && (
         <Text
-          role={analysis.status === 'error' ? 'alert' : 'status'}
+          role={error ? 'alert' : 'status'}
           accessibilityLiveRegion="polite"
           style={styles.feedback}
         >
           {message}
         </Text>
       )}
-      {loading && (
+      {loading ? (
         <>
           <ActivityIndicator accessible color={colors.primary} accessibilityLabel="Análisis en curso" />
-          <ScannerAction label="Cancelar análisis" onPress={cancel} />
+          <ScannerAction label="Cancelar análisis" onPress={onCancel} />
         </>
-      )}
-      {(analysis.status === 'idle' || analysis.status === 'error') && (
+      ) : (
         <ScannerAction
-          label={analysis.status === 'error' ? 'Reintentar análisis' : 'Analizar residuo'}
+          label={error ? 'Reintentar análisis' : 'Analizar residuo'}
           disabled={!active || status !== 'ready'}
-          onPress={analyze}
+          onPress={onAnalyze}
         />
       )}
-      <ScannerAction label="Volver a tomar la foto" onPress={() => { cancel(); onRetake(); }} />
-      <ScannerAction label="Descartar y volver al inicio" onPress={() => { cancel(); onDiscard(); }} />
+      <ScannerAction label="Volver a tomar la foto" onPress={onRetake} />
+      <ScannerAction label="Descartar y volver al inicio" onPress={onDiscard} />
     </>
   );
 }
