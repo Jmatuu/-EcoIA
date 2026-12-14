@@ -2,6 +2,27 @@
 
 EcoIA es una aplicación para Android, iOS y web que permite fotografiar un residuo, solicitar su clasificación y consultar las instrucciones de reciclaje disponibles. De forma predeterminada usa una demostración sin identificación real.
 
+## Ficha de la primera entrega funcional
+
+| Datos de la entrega | Detalle |
+| --- | --- |
+| Nombre de la aplicación | EcoIA |
+| Integrantes | Jonnathan Guamán y Alejandra Pesantes |
+| Versión de desarrollo | `0.1.0`, previa al lanzamiento de `v1.0.0` |
+| Problemática social | Las dudas sobre cómo separar los residuos llevan a mezclar materiales reciclables con otros desechos y dificultan su recuperación. |
+| Objetivo de la aplicación | Ayudar a las personas a identificar un residuo a partir de una fotografía y a decidir cómo separarlo para su reciclaje. |
+
+### Módulos y funcionalidades completados
+
+- **Inicio** ofrece un consejo ecológico diario y acceso directo al escáner.
+- **Escáner** permite tomar, revisar, repetir o descartar una foto. Al pulsar **Analizar residuo**, la aplicación envía la imagen al servidor. El usuario puede cancelar el análisis, reintentarlo si falla, consultar el resultado y volver a escanear o regresar al inicio.
+
+### Estado actual y limitaciones
+
+Se verificó el recorrido completo en web con una cámara simulada y el servidor local en **Modo de demostración**. En este modo, EcoIA muestra la fotografía y aclara que el residuo quedó sin identificar. La pantalla de resultados se probó con datos sintéticos para comprobar cómo presenta la categoría, el material, la reciclabilidad, las instrucciones, las advertencias y la incertidumbre.
+
+Quedan pendientes la verificación con Gemini real y las pruebas en dispositivos físicos Android e iOS. **Historial** y **Estadísticas** cuentan únicamente con pantallas iniciales. La aplicación aún no guarda escaneos ni calcula métricas personales.
+
 ## Problemática social
 
 La incorrecta clasificación de los residuos sólidos y el desconocimiento de los procesos de reciclaje contribuyen a la contaminación ambiental y dificultan el aprovechamiento de materiales reutilizables.
