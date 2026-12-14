@@ -41,6 +41,7 @@ test('web, emuladores, dispositivo privado y configuración de producción', () 
   const dev = { development: true, hostUri: '192.168.1.10:8088', platform: 'android', device: false };
   assert.equal(classificationEndpoint({ ...dev, platform: 'web' }), '/api/classify');
   assert.equal(classificationEndpoint(dev), 'http://10.0.2.2:8088/api/classify');
+  assert.equal(classificationEndpoint({ ...dev, hostUri: '127.0.0.1:8085' }), 'http://127.0.0.1:8085/api/classify');
   assert.equal(classificationEndpoint({ ...dev, platform: 'ios' }), 'http://127.0.0.1:8088/api/classify');
   assert.equal(classificationEndpoint({ ...dev, device: true }), 'http://192.168.1.10:8088/api/classify');
   assert.equal(classificationEndpoint({ ...dev, origin: 'http://localhost:8081' }), 'http://localhost:8081/api/classify');

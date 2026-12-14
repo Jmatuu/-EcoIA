@@ -20,7 +20,9 @@ export function classificationEndpoint({ platform, development, device, origin, 
   let base = origin?.trim();
   if (!base && development) {
     const port = hostUri?.match(/:(\d+)$/)?.[1] ?? '8081';
-    if (!device) base = 'http://' + (platform === 'android' ? '10.0.2.2' : '127.0.0.1') + ':' + port;
+    // Preserve the loopback route when Metro already runs over adb reverse.
+    const loopback = hostUri && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(hostUri);
+    if (!device) base = 'http://' + (platform === 'android' && !loopback ? '10.0.2.2' : '127.0.0.1') + ':' + port;
     else if (hostUri) base = 'http://' + hostUri;
   }
   if (!base) return null;

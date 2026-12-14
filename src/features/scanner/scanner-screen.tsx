@@ -8,8 +8,8 @@ import { AccessibilityInfo, AppState, Platform, StyleSheet, Text, View, type Vie
 import { Screen } from '@/shared/components/screen';
 import { colors, layout, space, type } from '@/shared/constants/theme';
 import { classificationEndpoint, createAnalysis, type AnalysisState } from './classification-client';
-import { PhotoPreview } from './components/photo-preview';
-import { ScannerAction } from './components/scanner-action';
+import { ClassificationResults } from './components/classification-results';
+import { PhotoReview } from './components/photo-review';
 import { ScannerCamera } from './components/scanner-camera';
 import { releasePhoto, type ScannerPhoto } from './scanner-photo';
 
@@ -28,6 +28,7 @@ export default function ScannerScreen() {
   }), fetch, setAnalysis));
   const ownedPhoto = useRef<ScannerPhoto | null>(null);
   const title = useRef<ComponentRef<typeof Text>>(null);
+  const result = analysis.status === 'success' ? analysis.result : null;
   const active = focused && appState === 'active';
 
   useEffect(() => {
@@ -56,7 +57,7 @@ export default function ScannerScreen() {
       else AccessibilityInfo.sendAccessibilityEvent(title.current, 'focus');
     });
     return () => cancelAnimationFrame(frame);
-  }, [photo, active]);
+  }, [photo, active, result]);
 
   function showPreview(captured: ScannerPhoto) {
     ownedPhoto.current = captured;
@@ -82,41 +83,26 @@ export default function ScannerScreen() {
   }
 
   return (
-    <Screen>
+    <Screen key={result ? 'result' : photo ? 'review' : 'camera'}>
       <View style={styles.content}>
         <Text ref={title} accessible accessibilityRole="header" {...titleFocusProps} style={styles.title}>
-          {photo ? 'Revisa tu foto' : 'Escanear residuo'}
+          {result ? 'Resultado del análisis' : photo ? 'Revisa tu foto' : 'Escanear residuo'}
         </Text>
         {photo ? (
           <>
-            <PhotoPreview photo={photo} onRetake={() => discardPhoto(false)} onDiscard={() => discardPhoto(true)}>
-              {analysis.status === 'success' ? (
-                <Text accessibilityRole="alert" style={styles.message}>
-                  {analysis.result.source.simulated ? 'Simulación de EcoIA' : 'Resultado de Gemini'}
-                  {'\n'}{analysis.result.classification.description}
-                </Text>
-              ) : analysis.status === 'loading' ? (
-                <>
-                  <Text accessibilityLiveRegion="polite" style={styles.message}>Analizando la foto…</Text>
-                  <ScannerAction label="Cancelar análisis" onPress={cancelAnalysis} />
-                </>
-              ) : (
-                <>
-                  <Text style={styles.message}>
-                    Al analizar, envías la foto al servidor de EcoIA. En modo simulado se procesa allí.
-                    En modo Gemini también se envía a Google. Evita incluir rostros o datos personales.
-                  </Text>
-                  {analysis.status === 'error' && (
-                    <Text accessibilityRole="alert" style={styles.error}>{analysis.message}</Text>
-                  )}
-                  <ScannerAction
-                    label={analysis.status === 'error' ? 'Reintentar análisis' : 'Analizar residuo'}
-                    disabled={!active}
-                    onPress={() => { if (ownedPhoto.current === photo) void client.start(photo); }}
-                  />
-                </>
-              )}
-            </PhotoPreview>
+            {result ? (
+              <ClassificationResults photo={photo} result={result} onScanAgain={() => discardPhoto(false)} />
+            ) : (
+              <PhotoReview
+                photo={photo}
+                analysis={analysis}
+                disabled={!active}
+                onAnalyze={() => { if (ownedPhoto.current === photo) void client.start(photo); }}
+                onCancel={cancelAnalysis}
+                onRetake={() => discardPhoto(false)}
+                onDiscard={() => discardPhoto(true)}
+              />
+            )}
             {discardError && (
               <Text accessibilityRole="alert" style={styles.error}>
                 No se pudo descartar la fotografía. Vuelve a intentarlo.
@@ -134,6 +120,5 @@ export default function ScannerScreen() {
 const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: layout.tabMaxWidth, alignSelf: 'center', gap: space.lg },
   title: { ...type.display, ...type.displaySmall, color: colors.primary },
-  message: { ...type.body, color: colors.text },
   error: { ...type.body, color: colors.muted },
 });

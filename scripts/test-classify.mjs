@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { request } from 'node:http';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { crc32 } from 'node:zlib';
@@ -75,9 +76,24 @@ test('límite de píxeles independiente del tamaño de la subida', async () => {
   await expectError(await post(large), 422, 'INVALID_IMAGE');
 });
 
-test('límite de bytes con y sin Content-Length', async () => {
+test('rechaza de inmediato un Content-Length excesivo', async () => {
+  // Wait for the early 413 before sending any bytes. Uploading the full body races
+  // the server closing the connection and can mask the response with ECONNRESET.
+  const response = await new Promise((resolve, reject) => {
+    const req = request(endpoint, {
+      method: 'POST', headers: { 'Content-Type': 'image/png', 'Content-Length': maxBytes + 1 },
+      agent: false, signal: AbortSignal.timeout(5000),
+    }, (res) => {
+      resolve(new Response(Readable.toWeb(res), { status: res.statusCode, headers: res.headers }));
+    });
+    req.on('error', reject);
+    req.flushHeaders();
+  });
+  await expectError(response, 413, 'IMAGE_TOO_LARGE');
+});
+
+test('rechaza más de 5 MiB recibidos sin Content-Length', async () => {
   const oversized = Buffer.alloc(maxBytes + 1);
-  await expectError(await post(oversized), 413, 'IMAGE_TOO_LARGE');
   const chunks = Readable.from([oversized.subarray(0, maxBytes), oversized.subarray(maxBytes)]);
   await expectError(await post(chunks, 'image/png', { duplex: 'half' }), 413, 'IMAGE_TOO_LARGE');
 });

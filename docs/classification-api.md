@@ -4,7 +4,7 @@
 
 ## Conexión del escáner
 
-Web usa `/api/classify` en el mismo origen. En desarrollo, el emulador Android usa `10.0.2.2` y el simulador iOS usa `127.0.0.1`, con el puerto de Expo o 8081. Un dispositivo físico utiliza el host privado de Expo si está disponible. En el dispositivo, `localhost` apunta al teléfono.
+Web usa `/api/classify` en el mismo origen. En desarrollo, el emulador Android conserva `127.0.0.1` cuando Expo se abre mediante `adb reverse` y usa `10.0.2.2` en los demás casos. El simulador iOS usa `127.0.0.1`. Ambos usan el puerto de Expo o 8081. Un dispositivo físico utiliza el host privado de Expo si está disponible. En el dispositivo, `localhost` apunta al teléfono.
 
 Para especificar el servidor nativo, configura `EXPO_PUBLIC_API_ORIGIN` en `.env.local` y reinicia Expo. Usa solo el origen, sin rutas, parámetros ni credenciales. En Android con USB puedes usar `adb reverse tcp:8081 tcp:8081` y `http://127.0.0.1:8081` sin abrir el servidor a la red. En iOS físico usa un origen HTTPS privado accesible desde el teléfono. Las compilaciones nativas de producción requieren un origen HTTPS explícito. Esta variable es pública y solo contiene la dirección del servicio.
 
@@ -23,7 +23,7 @@ Google identifica `gemini-3.8-flash` como estable y documenta su compatibilidad 
 
 ## Ejecutar y probar
 
-Desde la raíz del repositorio, con Node 24 y las dependencias instaladas, inicia Expo en la interfaz de loopback. Para las nueve pruebas HTTP, utiliza `CLASSIFICATION_PROVIDER=mock` en el proceso que ejecuta el servidor.
+Desde la raíz del repositorio, con Node 24 y las dependencias instaladas, inicia Expo en la interfaz de loopback. Para las pruebas HTTP y de integración, utiliza `CLASSIFICATION_PROVIDER=mock` en el proceso que ejecuta el servidor.
 
 ```powershell
 npx.cmd expo start --localhost --port 8081
