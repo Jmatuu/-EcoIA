@@ -1,7 +1,8 @@
 import { CameraView } from 'expo-camera';
 import { useImperativeHandle, useRef, type Ref } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
+import { captureNativePhoto } from '../native-photo';
 import type { ScannerPhoto } from '../scanner-photo';
 
 export type ViewfinderHandle = { capture: () => Promise<ScannerPhoto> };
@@ -16,7 +17,7 @@ export function ScannerViewfinder({ ref, onReady, onError }: ViewfinderProps) {
   useImperativeHandle(ref, () => ({
     async capture() {
       if (!camera.current) throw new Error('La cámara no está disponible.');
-      return camera.current.takePictureAsync({ pictureRef: true });
+      return captureNativePhoto(camera.current, Platform.OS);
     },
   }), []);
 
@@ -25,6 +26,7 @@ export function ScannerViewfinder({ ref, onReady, onError }: ViewfinderProps) {
       ref={camera}
       facing="back"
       mode="picture"
+      pictureSize="1920x1080"
       style={StyleSheet.absoluteFill}
       onCameraReady={onReady}
       onMountError={onError}

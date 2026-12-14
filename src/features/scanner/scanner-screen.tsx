@@ -65,7 +65,12 @@ export default function ScannerScreen() {
         </Text>
         {photo ? (
           <>
-            <PhotoPreview photo={photo} onRetake={() => discardPhoto(false)} onDiscard={() => discardPhoto(true)} />
+            <PhotoPreview
+              photo={photo}
+              active={active}
+              onRetake={() => discardPhoto(false)}
+              onDiscard={() => discardPhoto(true)}
+            />
             {discardError && (
               <Text accessibilityRole="alert" style={styles.error}>
                 No se pudo descartar la fotografía. Vuelve a intentarlo.
