@@ -1,6 +1,22 @@
 # API local de clasificación de EcoIA
 
-`POST /api/classify` valida una fotografía y utiliza el proveedor seleccionado en el servidor. El modo predeterminado, `mock`, funciona sin cuenta ni conexión con Gemini. El cliente del escáner todavía no llama al endpoint.
+`POST /api/classify` valida una fotografía y utiliza el proveedor seleccionado en el servidor. El modo predeterminado, `mock`, funciona sin cuenta ni conexión con Gemini. El escáner envía la foto solo al pulsar **Analizar residuo** en la vista previa. La confirmación indica si la respuesta es simulada o procede de Gemini.
+
+## Conexión del escáner
+
+En web, la aplicación solicita `/api/classify` en el mismo origen. En Android e iOS, configura `EXPO_PUBLIC_API_URL` en `.env.local` con el origen accesible desde el dispositivo, sin ruta, parámetros ni credenciales. La aplicación añade `/api/classify`. Reinicia Expo después de cambiar la configuración. El valor se incluye en la aplicación móvil y debe ser público.
+
+| Entorno de desarrollo | Origen de ejemplo |
+| --- | --- |
+| Emulador de Android Studio | `http://10.0.2.2:8081` |
+| Android por USB con `adb reverse tcp:8081 tcp:8081` | `http://127.0.0.1:8081` |
+| Simulador de iOS en el Mac que ejecuta Expo | `http://127.0.0.1:8081` |
+
+En un teléfono físico, el bucle local apunta al teléfono. Sin redirección por USB, utiliza un origen HTTPS privado y accesible desde el dispositivo. Un servidor iniciado con `--localhost` no admite conexiones directas desde la red local. El cliente móvil solo admite HTTP en desarrollo, sujeto a las restricciones de red del sistema operativo. No publiques el servidor de desarrollo.
+
+El cliente comprueba el tamaño y la firma JPEG o PNG, y espera hasta 45 segundos para preparar, enviar y leer la respuesta. **Cancelar análisis**, repetir la captura, descartarla o abandonar la pantalla interrumpe la solicitud del cliente. Una petición ya recibida puede seguir procesándose en el servidor.
+
+En web, la vista previa y el envío comparten el mismo `Blob`. En Android, la cámara genera un JPEG en caché para la vista previa y los reintentos. Al soltar la foto se elimina ese archivo o se revoca la URL web. En iOS, la vista previa usa `PictureRef` y el JPEG temporal se elimina al terminar de leerlo.
 
 ## Configuración del servidor
 
@@ -29,6 +45,12 @@ En una segunda terminal, envía una imagen de prueba del repositorio o ejecuta l
 curl.exe -i -X POST http://127.0.0.1:8081/api/classify -H "Content-Type: image/jpeg" --data-binary "@assets/images/botanical-leaves.jpg"
 curl.exe -i -X POST http://127.0.0.1:8081/api/classify -H "Content-Type: image/png" --data-binary "@assets/images/favicon.png"
 node scripts/test-classify.mjs 8081
+```
+
+La suite del cliente utiliza un transporte simulado y no necesita un servidor en ejecución.
+
+```powershell
+node scripts/test-classification-client.mjs
 ```
 
 Para probar la integración Gemini sin conexión a Google, exporta el handler y ejecuta la suite con el transporte HTTP simulado. La suite usa una clave ficticia.
@@ -90,7 +112,7 @@ Expo Router responde 405 a los métodos sin handler, con su propio cuerpo de err
 
 ## Funcionamiento del servidor
 
-La ruta delega en `src/features/scanner/server/`. El contrato TypeScript está en `src/features/scanner/classification-contract.ts`. El cliente podrá importar sus tipos con `import type`.
+La ruta delega en `src/features/scanner/server/`. El contrato TypeScript está en `src/features/scanner/classification-contract.ts`. El cliente y el servidor comparten el validador de `classification-validation.ts`. El cliente también verifica que el indicador de simulación coincida con el proveedor.
 
 El servidor comprueba el formato y decodifica los píxeles con `sharp`. Aplica la orientación, aplana la transparencia sobre blanco y produce un JPEG de hasta 1600 píxeles por lado con los metadatos originales eliminados. El proveedor recibe únicamente esos bytes en memoria. La ruta no escribe las fotos ni registra su contenido. El runtime debe ser Node con el binario de `sharp` correspondiente a su plataforma, ejecutado desde la raíz de la aplicación con sus dependencias de producción instaladas.
 

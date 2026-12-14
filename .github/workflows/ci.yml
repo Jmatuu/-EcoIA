@@ -40,12 +40,21 @@ jobs:
       - name: Check TypeScript
         run: npx tsc --noEmit
 
+      - name: Test classification client
+        run: node scripts/test-classification-client.mjs
+
       - name: Test classification over HTTP
         timeout-minutes: 5
         shell: bash
         run: |
           set -euo pipefail
           log="$RUNNER_TEMP/expo.log"
+
+          # Never send test images to a server left running on this port.
+          if curl -s --max-time 2 http://127.0.0.1:8081/status >/dev/null; then
+            echo "::error::Port 8081 is already serving HTTP."
+            exit 1
+          fi
 
           # Start the local CLI directly so the PID belongs to Expo.
           node_modules/.bin/expo start --localhost --port 8081 >"$log" 2>&1 &
