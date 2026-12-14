@@ -1,17 +1,14 @@
-import Constants from 'expo-constants';
-import { isDevice } from 'expo-device';
-import { fetch } from 'expo/fetch';
 import { router, useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, AppState, Platform, StyleSheet, Text, View, type ViewProps } from 'react-native';
 
 import { Screen } from '@/shared/components/screen';
 import { colors, layout, space, type } from '@/shared/constants/theme';
-import { classificationEndpoint, createAnalysis, type AnalysisState } from './classification-client';
 import { ClassificationResults } from './components/classification-results';
 import { PhotoReview } from './components/photo-review';
 import { ScannerCamera } from './components/scanner-camera';
 import { releasePhoto, type ScannerPhoto } from './scanner-photo';
+import { useClassification } from './use-classification';
 
 // React Native Web's Text inherits tabIndex from ViewProps.
 const titleFocusProps: Pick<ViewProps, 'tabIndex'> = Platform.OS === 'web' ? { tabIndex: -1 } : {};
@@ -21,23 +18,11 @@ export default function ScannerScreen() {
   const [appState, setAppState] = useState(AppState.currentState);
   const [photo, setPhoto] = useState<ScannerPhoto | null>(null);
   const [discardError, setDiscardError] = useState(false);
-  const [analysis, setAnalysis] = useState<AnalysisState>({ status: 'idle' });
-  const [client] = useState(() => createAnalysis(classificationEndpoint({
-    platform: Platform.OS, development: __DEV__, device: isDevice,
-    hostUri: Constants.expoConfig?.hostUri, origin: process.env.EXPO_PUBLIC_API_ORIGIN,
-  }), fetch, setAnalysis));
   const ownedPhoto = useRef<ScannerPhoto | null>(null);
   const title = useRef<ComponentRef<typeof Text>>(null);
-  const result = analysis.status === 'success' ? analysis.result : null;
   const active = focused && appState === 'active';
-
-  useEffect(() => {
-    if (!active) {
-      client.cancel();
-      setAnalysis((current) => current.status === 'loading' ? { status: 'idle' } : current);
-    }
-    return client.cancel;
-  }, [active, client]);
+  const { analysis, analyze, cancel } = useClassification(photo, active);
+  const result = photo && analysis.status === 'success' ? analysis.result : null;
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', setAppState);
@@ -64,14 +49,9 @@ export default function ScannerScreen() {
     setPhoto(captured);
   }
 
-  function cancelAnalysis() {
-    client.cancel();
-    setAnalysis({ status: 'idle' });
-  }
-
   function discardPhoto(leave: boolean) {
     if (!ownedPhoto.current) return;
-    cancelAnalysis();
+    cancel();
     if (!releasePhoto(ownedPhoto.current)) {
       setDiscardError(true);
       return;
@@ -97,8 +77,8 @@ export default function ScannerScreen() {
                 photo={photo}
                 analysis={analysis}
                 disabled={!active}
-                onAnalyze={() => { if (ownedPhoto.current === photo) void client.start(photo); }}
-                onCancel={cancelAnalysis}
+                onAnalyze={() => { if (ownedPhoto.current === photo) analyze(); }}
+                onCancel={cancel}
                 onRetake={() => discardPhoto(false)}
                 onDiscard={() => discardPhoto(true)}
               />

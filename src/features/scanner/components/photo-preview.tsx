@@ -5,7 +5,9 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, type } from '@/shared/constants/theme';
 import type { ScannerPhoto } from '../scanner-photo';
 
-export function PhotoPreview({ photo, compact = false }: { photo: ScannerPhoto; compact?: boolean }) {
+type Props = { photo: ScannerPhoto; compact?: boolean; onReadyChange?: (ready: boolean) => void };
+
+export function PhotoPreview({ photo, compact = false, onReadyChange }: Props) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
   return (
@@ -17,8 +19,8 @@ export function PhotoPreview({ photo, compact = false }: { photo: ScannerPhoto; 
         cachePolicy="none"
         contentFit="contain"
         style={StyleSheet.absoluteFill}
-        onLoad={() => setStatus('ready')}
-        onError={() => setStatus('error')}
+        onDisplay={() => { setStatus('ready'); onReadyChange?.(true); }}
+        onError={() => { setStatus('error'); onReadyChange?.(false); }}
       />
       {status === 'loading' && (
         <ActivityIndicator accessible color={colors.onPrimary} accessibilityLabel="Cargando fotografía" />

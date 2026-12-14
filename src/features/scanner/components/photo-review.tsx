@@ -1,4 +1,5 @@
-import { StyleSheet, Text } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text } from 'react-native';
 
 import { colors, type } from '@/shared/constants/theme';
 import type { AnalysisState } from '../classification-client';
@@ -17,12 +18,15 @@ type Props = {
 };
 
 export function PhotoReview({ photo, analysis, disabled, onAnalyze, onCancel, onRetake, onDiscard }: Props) {
+  const [ready, setReady] = useState(false);
+
   return (
     <>
-      <PhotoPreview photo={photo} />
+      <PhotoPreview photo={photo} onReadyChange={setReady} />
       {analysis.status === 'loading' ? (
         <>
-          <Text accessibilityLiveRegion="polite" style={styles.message}>Analizando la foto…</Text>
+          <ActivityIndicator accessible color={colors.primary} accessibilityLabel="Análisis en curso" />
+          <Text role="status" accessibilityLiveRegion="polite" style={styles.message}>Analizando la foto…</Text>
           <ScannerAction label="Cancelar análisis" onPress={onCancel} />
         </>
       ) : (
@@ -32,11 +36,11 @@ export function PhotoReview({ photo, analysis, disabled, onAnalyze, onCancel, on
             En modo Gemini también se envía a Google. Evita incluir rostros o datos personales.
           </Text>
           {analysis.status === 'error' && (
-            <Text accessibilityRole="alert" style={styles.error}>{analysis.message}</Text>
+            <Text role="alert" accessibilityLiveRegion="polite" style={styles.error}>{analysis.message}</Text>
           )}
           <ScannerAction
             label={analysis.status === 'error' ? 'Reintentar análisis' : 'Analizar residuo'}
-            disabled={disabled}
+            disabled={disabled || !ready}
             onPress={onAnalyze}
           />
         </>

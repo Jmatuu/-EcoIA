@@ -1,5 +1,6 @@
 # API local de clasificación de EcoIA
 
+<<<<<<< HEAD
 `POST /api/classify` valida una fotografía y utiliza el proveedor seleccionado en el servidor. El modo predeterminado, `mock`, funciona sin cuenta ni conexión con Gemini. El escáner envía la imagen solo al pulsar **Analizar residuo** o **Reintentar análisis**. Cancelar detiene la espera y descarta respuestas tardías. Un servidor que ya recibió la imagen podría terminar de procesarla.
 
 ## Conexión del escáner
@@ -7,6 +8,25 @@
 Web usa `/api/classify` en el mismo origen. En desarrollo, el emulador Android conserva `127.0.0.1` cuando Expo se abre mediante `adb reverse` y usa `10.0.2.2` en los demás casos. El simulador iOS usa `127.0.0.1`. Ambos usan el puerto de Expo o 8081. Un dispositivo físico utiliza el host privado de Expo si está disponible. En el dispositivo, `localhost` apunta al teléfono.
 
 Para especificar el servidor nativo, configura `EXPO_PUBLIC_API_ORIGIN` en `.env.local` y reinicia Expo. Usa solo el origen, sin rutas, parámetros ni credenciales. En Android con USB puedes usar `adb reverse tcp:8081 tcp:8081` y `http://127.0.0.1:8081` sin abrir el servidor a la red. En iOS físico usa un origen HTTPS privado accesible desde el teléfono. Las compilaciones nativas de producción requieren un origen HTTPS explícito. Esta variable es pública y solo contiene la dirección del servicio.
+=======
+`POST /api/classify` valida una fotografía y utiliza el proveedor seleccionado en el servidor. El modo predeterminado, `mock`, funciona sin cuenta ni conexión con Gemini. El escáner envía la foto solo al pulsar **Analizar residuo** en la vista previa. La confirmación indica si la respuesta es simulada o procede de Gemini.
+
+## Conexión del escáner
+
+En web, la aplicación solicita `/api/classify` en el mismo origen. En Android e iOS, configura `EXPO_PUBLIC_API_URL` en `.env.local` con el origen accesible desde el dispositivo, sin ruta, parámetros ni credenciales. La aplicación añade `/api/classify`. Reinicia Expo después de cambiar la configuración. El valor se incluye en la aplicación móvil y debe ser público.
+
+| Entorno de desarrollo | Origen de ejemplo |
+| --- | --- |
+| Emulador de Android Studio | `http://10.0.2.2:8081` |
+| Android por USB con `adb reverse tcp:8081 tcp:8081` | `http://127.0.0.1:8081` |
+| Simulador de iOS en el Mac que ejecuta Expo | `http://127.0.0.1:8081` |
+
+En un teléfono físico, el bucle local apunta al teléfono. Sin redirección por USB, utiliza un origen HTTPS privado y accesible desde el dispositivo. Un servidor iniciado con `--localhost` no admite conexiones directas desde la red local. El cliente móvil solo admite HTTP en desarrollo, sujeto a las restricciones de red del sistema operativo. No publiques el servidor de desarrollo.
+
+El cliente comprueba el tamaño y la firma JPEG o PNG, y espera hasta 45 segundos para preparar, enviar y leer la respuesta. **Cancelar análisis**, repetir la captura, descartarla o abandonar la pantalla interrumpe la solicitud del cliente. Una petición ya recibida puede seguir procesándose en el servidor.
+
+En web, la vista previa y el envío comparten el mismo `Blob`. En Android, la cámara genera un JPEG en caché para la vista previa y los reintentos. Al soltar la foto se elimina ese archivo o se revoca la URL web. En iOS, la vista previa usa `PictureRef` y el JPEG temporal se elimina al terminar de leerlo.
+>>>>>>> 2bf92780a947c818b9659e54a58ae6ca8063d6c0
 
 ## Configuración del servidor
 
@@ -37,6 +57,12 @@ curl.exe -i -X POST http://127.0.0.1:8081/api/classify -H "Content-Type: image/p
 node scripts/test-classify.mjs 8081
 node scripts/test-prepare-photo.mjs
 node scripts/test-classification-client.mjs 8081
+```
+
+La suite del cliente utiliza un transporte simulado y no necesita un servidor en ejecución.
+
+```powershell
+node scripts/test-classification-client.mjs
 ```
 
 Para probar la integración Gemini sin conexión a Google, exporta el handler y ejecuta la suite con el transporte HTTP simulado. La suite usa una clave ficticia.
@@ -98,7 +124,11 @@ Expo Router responde 405 a los métodos sin handler, con su propio cuerpo de err
 
 ## Funcionamiento del servidor
 
+<<<<<<< HEAD
 La ruta delega en `src/features/scanner/server/`. Cliente y servidor comparten los tipos y la validación de la clasificación en `src/features/scanner/classification-contract.ts`.
+=======
+La ruta delega en `src/features/scanner/server/`. El contrato TypeScript está en `src/features/scanner/classification-contract.ts`. El cliente y el servidor comparten el validador de `classification-validation.ts`. El cliente también verifica que el indicador de simulación coincida con el proveedor.
+>>>>>>> 2bf92780a947c818b9659e54a58ae6ca8063d6c0
 
 El servidor comprueba el formato y decodifica los píxeles con `sharp`. Aplica la orientación, aplana la transparencia sobre blanco y produce un JPEG de hasta 1600 píxeles por lado con los metadatos originales eliminados. El proveedor recibe únicamente esos bytes en memoria. La ruta no escribe las fotos ni registra su contenido. El runtime debe ser Node con el binario de `sharp` correspondiente a su plataforma, ejecutado desde la raíz de la aplicación con sus dependencias de producción instaladas.
 

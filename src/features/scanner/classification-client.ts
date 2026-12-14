@@ -1,6 +1,5 @@
-import {
-  parseClassificationResponse, type ClassificationErrorCode, type ClassificationResponse,
-} from './classification-contract';
+import type { ClassificationErrorCode, ClassificationResponse } from './classification-contract';
+import { parseClassificationResponse } from './classification-validation';
 import { PhotoError } from './prepare-photo';
 import type { ScannerPhoto } from './scanner-photo';
 
@@ -53,15 +52,34 @@ const errors = {
   PROVIDER_TIMEOUT: 'El análisis tardó demasiado. Inténtalo de nuevo.',
 } satisfies Record<ClassificationErrorCode, string>;
 
-function responseError(body: unknown) {
-  if (body && typeof body === 'object' && 'error' in body && body.error && typeof body.error === 'object') {
-    const error = body.error;
-    if ('code' in error && typeof error.code === 'string' && Object.hasOwn(errors, error.code)
-      && 'message' in error && typeof error.message === 'string') {
-      return errors[error.code as ClassificationErrorCode];
-    }
+function httpMessage(status: number) {
+  switch (status) {
+    case 413: return errors.IMAGE_TOO_LARGE;
+    case 400:
+    case 415:
+    case 422: return 'No se pudo analizar esta imagen. Prueba con otra foto.';
+    case 429: return errors.PROVIDER_QUOTA;
+    case 408:
+    case 504: return errors.PROVIDER_TIMEOUT;
+    default: return errors.PROVIDER_UNAVAILABLE;
   }
-  return errors.INVALID_PROVIDER_RESPONSE;
+}
+
+async function responseError(response: Response) {
+  // Only use known codes from JSON. Never show messages supplied by a proxy or provider.
+  if (response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() === 'application/json') {
+    const body: unknown = await response.json().catch(() => null);
+    if (body && typeof body === 'object' && 'error' in body && body.error && typeof body.error === 'object') {
+      const error = body.error;
+      if ('code' in error && typeof error.code === 'string' && Object.hasOwn(errors, error.code)
+        && 'message' in error && typeof error.message === 'string') {
+        return errors[error.code as ClassificationErrorCode];
+      }
+    }
+  } else {
+    void response.body?.cancel().catch(() => {});
+  }
+  return httpMessage(response.status);
 }
 
 export type AnalysisState =
@@ -69,7 +87,28 @@ export type AnalysisState =
   | { status: 'error'; message: string }
   | { status: 'success'; result: ClassificationResponse };
 
-type Transport = (url: string, init: RequestInit) => Promise<Pick<Response, 'status' | 'json'>>;
+type Transport = (url: string, init: RequestInit) => Promise<Response>;
+
+async function classifyPhoto(photo: ScannerPhoto, endpoint: string, send: Transport, signal: AbortSignal): Promise<AnalysisState> {
+  const { mimeType, bytes } = await photo.prepare().catch((error: unknown) => {
+    if (error instanceof PhotoError) throw error;
+    throw new PhotoError('No se pudo preparar la foto. Inténtalo de nuevo.');
+  });
+  // A cancelled capture may finish encoding after a retry has started.
+  if (signal.aborted) return { status: 'idle' };
+  const response = await send(endpoint, {
+    method: 'POST', headers: { 'Content-Type': mimeType }, body: bytes.slice(),
+    signal, redirect: 'error', credentials: 'omit',
+  });
+  if (signal.aborted) {
+    void response.body?.cancel().catch(() => {});
+    return { status: 'idle' };
+  }
+  if (response.status !== 200) return { status: 'error', message: await responseError(response) };
+  const body: unknown = await response.json().catch(() => null);
+  const result = parseClassificationResponse(body);
+  return result ? { status: 'success', result } : { status: 'error', message: errors.INVALID_PROVIDER_RESPONSE };
+}
 
 export function createAnalysis(
   endpoint: string | null,
@@ -78,12 +117,10 @@ export function createAnalysis(
   timeoutMs = 45_000,
 ) {
   let active: AbortController | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
 
   function cancel() {
     const previous = active;
     active = undefined;
-    clearTimeout(timer);
     previous?.abort();
   }
 
@@ -93,34 +130,24 @@ export function createAnalysis(
     const request = new AbortController();
     active = request;
     update({ status: 'loading' });
-    timer = setTimeout(() => {
-      cancel();
-      update({ status: 'error', message: errors.PROVIDER_TIMEOUT });
-    }, timeoutMs);
 
-    let failure = 'No se pudo preparar la foto. Inténtalo de nuevo.';
+    // Settle even when a native read or transport ignores the abort signal.
+    const aborted = new Promise<AnalysisState>((resolve) => {
+      request.signal.onabort = () => resolve({ status: 'error', message: errors.PROVIDER_TIMEOUT });
+    });
+    const timer = setTimeout(() => request.abort(), timeoutMs);
     try {
-      const { mimeType, bytes } = await photo.prepare();
-      if (active !== request) return;
-      failure = 'No se pudo conectar con EcoIA. Comprueba tu conexión e inténtalo de nuevo.';
-      const response = await send(endpoint, {
-        method: 'POST', headers: { 'Content-Type': mimeType }, body: bytes.slice(),
-        signal: request.signal, redirect: 'error', credentials: 'omit',
-      });
-      if (active !== request) return;
-      failure = errors.INVALID_PROVIDER_RESPONSE;
-      const body: unknown = await response.json();
-      if (active !== request) return;
-      const result = response.status === 200 ? parseClassificationResponse(body) : null;
-      if (result) update({ status: 'success', result });
-      else update({ status: 'error', message: responseError(body) });
+      const state = await Promise.race([classifyPhoto(photo, endpoint, send, request.signal), aborted]);
+      if (active === request) update(state);
     } catch (error) {
-      if (active === request) update({ status: 'error', message: error instanceof PhotoError ? error.message : failure });
+      if (active !== request) return;
+      const message = error instanceof PhotoError ? error.message
+        : 'No se pudo conectar con EcoIA. Comprueba tu conexión e inténtalo de nuevo.';
+      update({ status: 'error', message });
     } finally {
-      if (active === request) {
-        active = undefined;
-        clearTimeout(timer);
-      }
+      clearTimeout(timer);
+      request.signal.onabort = null;
+      if (active === request) active = undefined;
     }
   }
 

@@ -1,4 +1,5 @@
-import { parseClassification, type ClassificationErrorResponse, type ClassificationResponse } from '../classification-contract';
+import type { ClassificationErrorResponse, ClassificationResponse } from '../classification-contract';
+import { parseClassification } from '../classification-validation';
 import { mockProvider, type ClassificationProvider } from './classification-provider';
 import { geminiProvider } from './gemini-provider';
 import { ProviderError } from './provider-error';
