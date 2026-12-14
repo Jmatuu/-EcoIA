@@ -1,12 +1,15 @@
 import { router, useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, AppState, Platform, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, StyleSheet, Text, View, type ViewProps } from 'react-native';
 
 import { Screen } from '@/shared/components/screen';
 import { colors, layout, space, type } from '@/shared/constants/theme';
 import { PhotoPreview } from './components/photo-preview';
 import { ScannerCamera } from './components/scanner-camera';
 import { releasePhoto, type ScannerPhoto } from './scanner-photo';
+
+// React Native Web's Text inherits tabIndex from ViewProps.
+const titleFocusProps: Pick<ViewProps, 'tabIndex'> = Platform.OS === 'web' ? { tabIndex: -1 } : {};
 
 export default function ScannerScreen() {
   const focused = useIsFocused();
@@ -57,7 +60,7 @@ export default function ScannerScreen() {
   return (
     <Screen>
       <View style={styles.content}>
-        <Text ref={title} accessible accessibilityRole="header" tabIndex={Platform.OS === 'web' ? -1 : undefined} style={styles.title}>
+        <Text ref={title} accessible accessibilityRole="header" {...titleFocusProps} style={styles.title}>
           {photo ? 'Revisa tu foto' : 'Escanear residuo'}
         </Text>
         {photo ? (
