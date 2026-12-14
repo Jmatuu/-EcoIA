@@ -4,8 +4,8 @@ import { AccessibilityInfo, AppState, Platform, StyleSheet, Text, View, type Vie
 
 import { Screen } from '@/shared/components/screen';
 import { colors, layout, space, type } from '@/shared/constants/theme';
-import { ClassificationResults } from './components/classification-results';
-import { PhotoReview } from './components/photo-review';
+import { ClassificationResult } from './components/classification-result';
+import { PhotoPreview } from './components/photo-preview';
 import { ScannerCamera } from './components/scanner-camera';
 import { releasePhoto, type ScannerPhoto } from './scanner-photo';
 import { useClassification } from './use-classification';
@@ -23,6 +23,7 @@ export default function ScannerScreen() {
   const active = focused && appState === 'active';
   const { analysis, analyze, cancel } = useClassification(photo, active);
   const result = photo && analysis.status === 'success' ? analysis.result : null;
+  const heading = result ? 'Resultado del análisis' : photo ? 'Revisa tu foto' : 'Escanear residuo';
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', setAppState);
@@ -63,20 +64,25 @@ export default function ScannerScreen() {
   }
 
   return (
-    <Screen key={result ? 'result' : photo ? 'review' : 'camera'}>
+    <Screen key={heading}>
       <View style={styles.content}>
         <Text ref={title} accessible accessibilityRole="header" {...titleFocusProps} style={styles.title}>
-          {result ? 'Resultado del análisis' : photo ? 'Revisa tu foto' : 'Escanear residuo'}
+          {heading}
         </Text>
         {photo ? (
           <>
             {result ? (
-              <ClassificationResults photo={photo} result={result} onScanAgain={() => discardPhoto(false)} />
-            ) : (
-              <PhotoReview
+              <ClassificationResult
                 photo={photo}
+                result={result}
+                onScanAgain={() => discardPhoto(false)}
+                onHome={() => discardPhoto(true)}
+              />
+            ) : (
+              <PhotoPreview
+                photo={photo}
+                active={active}
                 analysis={analysis}
-                disabled={!active}
                 onAnalyze={() => { if (ownedPhoto.current === photo) analyze(); }}
                 onCancel={cancel}
                 onRetake={() => discardPhoto(false)}

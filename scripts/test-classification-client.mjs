@@ -1,25 +1,11 @@
 import assert from 'node:assert/strict';
-<<<<<<< HEAD
 import { readFile } from 'node:fs/promises';
-import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
-// Resolve the same extensionless local TypeScript imports as Metro.
-const hooks = registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier.startsWith('./') && context.parentURL?.endsWith('/classification-client.ts')) {
-      return next(specifier + '.ts', context);
-    }
-    return next(specifier, context);
-  },
-});
-const { classificationEndpoint, createAnalysis } = await import('../src/features/scanner/classification-client.ts');
-const { fromBlob } = await import('../src/features/scanner/prepare-photo.ts');
-hooks.deregister();
+import { classificationEndpoint, createAnalysis, fromBlob, fromTemporaryFile } from './scanner-test-support.mjs';
 
-const port = Number(process.argv[2] ?? 8081);
-assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
-const endpoint = 'http://127.0.0.1:' + port + '/api/classify';
+const endpoint = '/api/classify';
 const png = await readFile(new URL('../assets/images/favicon.png', import.meta.url));
 const jpeg = await readFile(new URL('../assets/images/botanical-leaves.jpg', import.meta.url));
 const valid = {
@@ -38,48 +24,96 @@ function setup(t, send, bytes = png, type = 'image/png', timeout) {
   return { photo, states, start: () => client.start(photo), cancel: client.cancel };
 }
 
-test('web, emuladores, dispositivo privado y configuración de producción', () => {
-  const dev = { development: true, hostUri: '192.168.1.10:8088', platform: 'android', device: false };
-  assert.equal(classificationEndpoint({ ...dev, platform: 'web' }), '/api/classify');
-  assert.equal(classificationEndpoint(dev), 'http://10.0.2.2:8088/api/classify');
-  assert.equal(classificationEndpoint({ ...dev, hostUri: '127.0.0.1:8085' }), 'http://127.0.0.1:8085/api/classify');
-  assert.equal(classificationEndpoint({ ...dev, platform: 'ios' }), 'http://127.0.0.1:8088/api/classify');
-  assert.equal(classificationEndpoint({ ...dev, device: true }), 'http://192.168.1.10:8088/api/classify');
-  assert.equal(classificationEndpoint({ ...dev, origin: 'http://localhost:8081' }), 'http://localhost:8081/api/classify');
-  assert.equal(classificationEndpoint({ ...dev, origin: 'http://example.org' }), null);
-  const prod = { ...dev, development: false };
-  assert.equal(classificationEndpoint({ ...prod, origin: 'https://example.org/' }), 'https://example.org/api/classify');
-  for (const origin of [undefined, 'http://localhost', 'https://user:pw@example.org', 'https://example.org/api', 'file:///']) {
-    assert.equal(classificationEndpoint({ ...prod, origin }), null);
-  }
+test('web usa el mismo origen y exige HTTPS en producción', () => {
+  const web = { platform: 'web', development: false, origin: 'https://ignored.test' };
+  assert.equal(classificationEndpoint({ ...web, webOrigin: 'https://eco.test' }), endpoint);
+  assert.equal(classificationEndpoint(web), null);
+  assert.equal(classificationEndpoint({ ...web, webOrigin: 'http://localhost:8081' }), null);
+  assert.equal(classificationEndpoint({ ...web, development: true, webOrigin: 'http://localhost:8081' }), endpoint);
 });
 
-for (const [mime, bytes] of [['image/png', png], ['image/jpeg', jpeg]]) {
-  test('cliente → servidor mock, envío binario único para ' + mime, async (t) => {
-    let calls = 0;
-    const { start, states } = setup(t, (url, options) => {
-      calls++;
-      assert.equal(url, endpoint);
-      assert.equal(options.method, 'POST');
-      assert.equal(options.headers['Content-Type'], mime);
-      assert.deepEqual(options.body, new Uint8Array(bytes));
-      return fetch(url, options);
-    }, bytes, mime);
-    await Promise.all([start(), start()]);
-    assert.equal(calls, 1);
-    assert.deepEqual(states.map((s) => s.status), ['loading', 'success']);
-    assert.deepEqual(states[1].result.source, { provider: 'mock', simulated: true });
-    assert.equal(states[1].result.classification.wasteName, null);
+for (const platform of ['android', 'ios']) {
+  test(platform + ' requiere un origen explícito y restringe HTTP al desarrollo local', () => {
+    const dev = { development: true, platform };
+    const prod = { ...dev, development: false };
+    for (const origin of ['http://10.0.2.2:8088', 'http://127.0.0.1:8085', 'http://192.168.1.10:8088',
+      'http://localhost:8081', 'http://172.16.1.5', 'http://[::1]:8081']) {
+      assert.equal(classificationEndpoint({ ...dev, origin }), origin + endpoint);
+      assert.equal(classificationEndpoint({ ...prod, origin }), null);
+    }
+    assert.equal(classificationEndpoint({ ...prod, origin: 'https://example.org/' }), 'https://example.org' + endpoint);
+    for (const origin of [undefined, '', 'http://example.org', 'http://172.32.0.1', 'https://user:pw@example.org',
+      'https://eco.test/?key=test', 'https://eco.test/#test', 'https://example.org/api', 'https://eco.test/a/..',
+      'https://eco.test/?', 'file:///']) {
+      assert.equal(classificationEndpoint({ ...dev, origin }), null);
+      assert.equal(classificationEndpoint({ ...prod, origin }), null);
+    }
   });
 }
 
-test('rechazo local antes del envío y rechazo HTTP de píxeles dañados', async (t) => {
-  const local = setup(t, assert.fail, jpeg);
-  await local.start();
-  assert.match(local.states.at(-1).message, /formato/);
-  const remote = setup(t, fetch, png.subarray(0, 12));
-  await remote.start();
-  assert.match(remote.states.at(-1).message, /16 megapíxeles/);
+test('sin servidor configurado no lee ni envía fotos', async () => {
+  const states = [];
+  const client = createAnalysis(null, assert.fail, (state) => states.push(state));
+  await client.start({ read: assert.fail });
+  assert.equal(states.length, 1);
+  assert.match(states[0].message, /dirección válida/);
+});
+
+test('envía el mismo ArrayBuffer JPEG o PNG sin envoltorio, credenciales ni redirecciones', async (t) => {
+  for (const [mime, bytes] of [['image/jpeg', jpeg], ['image/png', png]]) {
+    const { states, start, photo } = setup(t, async (url, options) => {
+      assert.equal(url, endpoint);
+      assert.equal(options.method, 'POST');
+      assert.deepEqual(options.headers, { 'Content-Type': mime });
+      assert.equal(options.credentials, 'omit');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.body, body);
+      return Response.json(valid);
+    }, bytes, mime);
+    const body = await photo.read();
+    await start();
+    assert.deepEqual(states.at(-1).result, valid);
+  }
+});
+
+test('comprueba el formato y el límite antes del envío', async (t) => {
+  let calls = 0;
+  const send = async (_, options) => {
+    calls++;
+    assert.equal(options.body.byteLength, 5 * 1024 * 1024);
+    assert.equal(options.headers['Content-Type'], 'image/jpeg');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.redirect, 'error');
+    return Response.json(valid);
+  };
+  const bytes = new Uint8Array(5 * 1024 * 1024);
+  bytes.set(jpeg);
+  for (const [input, expected] of [[jpeg, /formato/], [new Uint8Array(0), /vacía/],
+    [new Uint8Array(bytes.length + 1), /5 MiB/]]) {
+    const local = setup(t, send, input);
+    await local.start();
+    assert.match(local.states.at(-1).message, expected);
+  }
+  assert.equal(calls, 0);
+  const exact = setup(t, send, bytes, 'image/jpeg');
+  await exact.start();
+  assert.deepEqual(exact.states.at(-1).result, valid);
+  assert.equal(calls, 1);
+});
+
+test('rechaza bytes inválidos incluso si la lectura entrega un búfer sin validar', async () => {
+  const states = [];
+  let calls = 0;
+  const client = createAnalysis(endpoint, () => { calls++; }, (state) => states.push(state));
+  for (const [body, expected] of [
+    [new ArrayBuffer(0), /vacía/],
+    [new ArrayBuffer(5 * 1024 * 1024 + 1), /5 MiB/],
+    [Uint8Array.of(255, 216).buffer, /JPEG o PNG/],
+  ]) {
+    await client.start({ read: async () => body });
+    assert.match(states.at(-1).message, expected);
+  }
+  assert.equal(calls, 0);
 });
 
 test('cancela durante la preparación sin enviar y permite reintentar', async (t) => {
@@ -110,8 +144,11 @@ test('aborta la petición y una respuesta tardía no reemplaza el reintento', as
   cancel();
   assert.equal(signal.aborted, true);
   await start();
-  pending.resolve(Response.json({}));
   await first;
+  const late = Response.json({});
+  pending.resolve(late);
+  await setImmediate();
+  assert.deepEqual(await late.body.getReader().read(), { done: true, value: undefined });
   assert.deepEqual(states.map((s) => s.status), ['loading', 'loading', 'success']);
 });
 
@@ -132,7 +169,7 @@ test('red, cuota, JSON inválido y reintento sin mostrar información privada', 
     () => { throw new Error('private-fixture'); },
     () => Response.json({ error: { code: 'PROVIDER_QUOTA', message: 'private-fixture' } }, { status: 429 }),
     () => new Response('private-fixture'),
-    () => Response.json({ ...valid, private: 'private-fixture' }),
+    () => Response.json({ ...valid, private: 'private-fixture', classification: { ...valid.classification, extra: true } }),
   ];
   const { start, states } = setup(t, () => responses.shift()());
   for (const pattern of [/conectar/, /límite/, /inválido/]) {
@@ -156,159 +193,64 @@ test('rechaza proveedores incoherentes y clasificaciones fuera del contrato', as
     await start();
     assert.equal(states.at(-1).status, 'error');
   }
-=======
-import { registerHooks } from 'node:module';
-import { test } from 'node:test';
-import { setImmediate } from 'node:timers/promises';
-
-// Resolve the feature's extensionless TypeScript imports as Metro does.
-const scanner = new URL('../src/features/scanner/', import.meta.url);
-const hooks = registerHooks({
-  resolve(specifier, context, next) {
-    const local = context.parentURL?.startsWith(scanner.href) && specifier.startsWith('./');
-    const resolved = next(local ? specifier + '.ts' : specifier, context);
-    if (resolved.url.startsWith(scanner.href)) return { ...resolved, format: 'module-typescript' };
-    return resolved;
-  },
-});
-const { classificationEndpoint, classifyPhoto } = await import('../src/features/scanner/classification-client.ts');
-const { managePhotoReads, readPhotoBytes } = await import('../src/features/scanner/scanner-photo.ts');
-hooks.deregister();
-
-const classification = {
-  wasteName: null, category: null, probableMaterial: null, recyclability: 'desconocida',
-  description: 'Prueba', instructions: [], warnings: [], uncertain: true,
-};
-const mock = { source: { provider: 'mock', simulated: true }, classification };
-const jpeg = Uint8Array.of(255, 216, 255, 217).buffer;
-const png = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10).buffer;
-const limit = 5 * 1024 * 1024;
-
-function analyze(send, read = async () => jpeg, signal = new AbortController().signal) {
-  return classifyPhoto({ read }, { endpoint: '/api/classify', signal, send });
-}
-
-test('web usa el mismo origen y móvil requiere un origen explícito sin credenciales', () => {
-  assert.equal(classificationEndpoint('web', 'https://ignored.test', false), '/api/classify');
-  assert.equal(classificationEndpoint('android', 'http://10.0.2.2:8081/', true), 'http://10.0.2.2:8081/api/classify');
-  assert.equal(classificationEndpoint('ios', 'https://eco.test', false), 'https://eco.test/api/classify');
-  for (const origin of [undefined, 'http://eco.test', 'https://user@eco.test', 'https://eco.test/?key=test', 'file:///test']) {
-    assert.throws(() => classificationEndpoint('ios', origin, false), /dirección válida/);
-  }
 });
 
-test('envía bytes JPEG y PNG sin envoltorio, sin redirecciones ni credenciales', async () => {
-  for (const [body, mime] of [[jpeg, 'image/jpeg'], [png, 'image/png']]) {
-    const result = await analyze(async (url, options) => {
-      assert.equal(url, '/api/classify');
-      assert.equal(options.method, 'POST');
-      assert.equal(options.body, body);
-      assert.deepEqual(options.headers, { 'Content-Type': mime });
-      assert.equal(options.credentials, 'omit');
-      assert.equal(options.redirect, 'error');
-      return Response.json(mock);
-    }, async () => body);
-    assert.deepEqual(result, mock);
-  }
-});
-
-test('acepta exactamente 5 MiB y rechaza el exceso antes de leer o enviar', async () => {
-  const image = new Blob([jpeg, new Uint8Array(limit - jpeg.byteLength)]);
-  const send = async () => Response.json(mock);
-  assert.deepEqual(await analyze(send, () => readPhotoBytes(image)), mock);
-  let reads = 0;
-  const large = { size: limit + 1, arrayBuffer() { reads++; } };
-  await assert.rejects(analyze(send, () => readPhotoBytes(large)), /5 MiB/);
-  assert.equal(reads, 0);
-  await assert.rejects(analyze(send, async () => new ArrayBuffer(limit + 1)), /5 MiB/);
-  await assert.rejects(analyze(send, async () => new ArrayBuffer(0)), /JPEG o PNG/);
-});
-
-test('valida proveedor y clasificación, y descarta campos privados', async () => {
-  const source = { provider: 'gemini', simulated: false };
-  const result = await analyze(async () => Response.json({ source, classification: { ...classification, extra: true } }));
-  assert.deepEqual(result, { source, classification });
-  for (const body of [
-    null, {}, { ...mock, source: { provider: 'mock', simulated: false } },
-    { ...mock, source: { provider: 'gemini', simulated: true } },
-    { ...mock, classification: { ...classification, uncertain: false } },
-    { ...mock, classification: { ...classification, warnings: [5] } },
-    { ...mock, classification: { ...classification, category: 'otra' } },
-  ]) {
-    await assert.rejects(analyze(async () => Response.json(body)), /respuesta inválida/);
-  }
-  await assert.rejects(analyze(async () => new Response('<html>')), /respuesta inválida/);
-});
-
-test('traduce fallos HTTP, de conexión y lectura sin mostrar los detalles internos', async () => {
-  for (const [status, expected] of [[413, /5 MiB/], [422, /otra foto/], [429, /demasiadas/], [500, /disponible/], [504, /demasiado/]]) {
-    const response = new Response('private', { status });
-    await assert.rejects(analyze(async () => response), expected);
+test('traduce errores HTTP sin JSON, descarta contenido privado y distingue la lectura local', async (t) => {
+  for (const [status, expected] of [[413, /5 MiB/], [422, /otra foto/], [429, /límite/],
+    [500, /disponible/], [408, /demasiado/], [504, /demasiado/]]) {
+    const response = new Response('private-fixture', { status });
+    const { start, states } = setup(t, async () => response);
+    await start();
+    assert.match(states.at(-1).message, expected);
     assert.equal(response.bodyUsed, true);
+    assert.doesNotMatch(JSON.stringify(states), /private-fixture/);
   }
-  const fail = async () => { throw new TypeError('private'); };
-  await assert.rejects(analyze(fail), /conexión/);
-  await assert.rejects(analyze(fail, fail), /preparar la imagen/);
+  const states = [];
+  const client = createAnalysis(endpoint, assert.fail, (state) => states.push(state));
+  await client.start({ read: async () => { throw new Error('private-fixture'); } });
+  assert.match(states.at(-1).message, /preparar la foto/);
 });
 
-test('cancelar y reintentar comparte la conversión y aplaza la liberación sin enviar la foto descartada', async () => {
-  const controller = new AbortController();
+test('cancelar y reintentar comparte la lectura y aplaza la liberación sin enviar la foto descartada', async () => {
   const pending = Promise.withResolvers();
   let calls = 0;
   let reads = 0;
   let releases = 0;
-  const photo = managePhotoReads({
-    source: 'file:///test.jpg',
-    read() { reads++; return pending.promise; },
-    release() { releases++; },
+  const photo = fromTemporaryFile({
+    uri: 'file:///test.jpg', type: 'image/jpeg', size: jpeg.length, exists: true,
+    arrayBuffer() { reads++; return pending.promise; },
+    delete() { releases++; },
   });
-  const send = async () => { calls++; };
-  const result = analyze(send, photo.read, controller.signal);
-  controller.abort();
-  await assert.rejects(result, { name: 'AbortError' });
-  const retry = new AbortController();
-  const second = analyze(send, photo.read, retry.signal);
-  retry.abort();
+  const client = createAnalysis(endpoint, () => { calls++; }, () => {});
+  const first = client.start(photo);
+  client.cancel();
+  await first;
+  const second = client.start(photo);
+  client.cancel();
   photo.release();
-  await assert.rejects(second, { name: 'AbortError' });
+  await second;
   assert.equal(reads, 1);
   assert.equal(releases, 0);
-  pending.resolve(jpeg);
+  pending.resolve(new Uint8Array(jpeg).buffer);
   await setImmediate();
   assert.equal(calls, 0);
   assert.equal(releases, 1);
   photo.release();
   assert.equal(releases, 1);
-  await assert.rejects(photo.read(), /disponible/);
+  await assert.rejects(photo.read(), /descartó/);
 });
 
-test('cancelar aborta el transporte e ignora una respuesta tardía', async () => {
-  const controller = new AbortController();
-  const pending = Promise.withResolvers();
-  let signal;
-  const result = analyze((_, options) => {
-    signal = options.signal;
-    return pending.promise;
-  }, undefined, controller.signal);
-  await setImmediate();
-  controller.abort();
-  const late = Response.json(mock);
-  pending.resolve(late);
-  await assert.rejects(result, { name: 'AbortError' });
-  assert.equal(signal.aborted, true);
-  assert.deepEqual(await late.body.getReader().read(), { done: true, value: undefined });
-});
-
-test('el plazo de 45 segundos cubre la lectura de la respuesta', async (t) => {
+test('el plazo de 45 segundos cubre el JSON aunque el transporte ignore la cancelación', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let signal;
-  const result = analyze(async (_, options) => {
+  const { start, states } = setup(t, async (_, options) => {
     signal = options.signal;
     return { status: 200, json: () => new Promise(() => {}) };
   });
+  const result = start();
   await setImmediate();
   t.mock.timers.tick(45_000);
-  await assert.rejects(result, /tardó demasiado/);
+  await result;
+  assert.match(states.at(-1).message, /tardó demasiado/);
   assert.equal(signal.aborted, true);
->>>>>>> 2bf92780a947c818b9659e54a58ae6ca8063d6c0
 });

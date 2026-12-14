@@ -46,6 +46,9 @@ jobs:
       - name: Test classification client
         run: node scripts/test-classification-client.mjs
 
+      - name: Test classification results UI
+        run: node scripts/test-classification-result.mjs
+
       - name: Test classification over HTTP
         timeout-minutes: 5
         shell: bash

@@ -1,36 +1,27 @@
 import type { ClassificationErrorCode, ClassificationResponse } from './classification-contract';
 import { parseClassificationResponse } from './classification-validation';
-import { PhotoError } from './prepare-photo';
+import { PhotoError, photoMimeType } from './prepare-photo';
 import type { ScannerPhoto } from './scanner-photo';
 
 type Environment = {
   platform: string;
   development: boolean;
-  device: boolean;
   origin?: string;
-  hostUri?: string;
+  webOrigin?: string;
 };
 
 const path = '/api/classify';
-const invalidOrigin = 'Configura la dirección del servidor de EcoIA para este dispositivo.';
+const invalidOrigin = 'No hay una dirección válida para el servidor de EcoIA.';
 
-export function classificationEndpoint({ platform, development, device, origin, hostUri }: Environment) {
-  if (platform === 'web') return path;
-  let base = origin?.trim();
-  if (!base && development) {
-    const port = hostUri?.match(/:(\d+)$/)?.[1] ?? '8081';
-    // Preserve the loopback route when Metro already runs over adb reverse.
-    const loopback = hostUri && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(hostUri);
-    if (!device) base = 'http://' + (platform === 'android' && !loopback ? '10.0.2.2' : '127.0.0.1') + ':' + port;
-    else if (hostUri) base = 'http://' + hostUri;
-  }
-  if (!base) return null;
+export function classificationEndpoint({ platform, development, origin, webOrigin }: Environment) {
+  // Never infer a photo destination from Metro, a tunnel or the device's network.
+  const base = (platform === 'web' ? webOrigin : origin)?.trim();
+  if (!base || !/^https?:\/\/[^\s/\\@?#]+\/?$/i.test(base)) return null;
   try {
     const url = new URL(base);
     const local = /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(url.hostname);
     if (url.protocol !== 'https:' && !(development && local && url.protocol === 'http:')) return null;
-    if (url.username || url.password || url.search || url.hash || url.pathname !== '/') return null;
-    return url.origin + path;
+    return platform === 'web' ? path : url.origin + path;
   } catch {
     return null;
   }
@@ -90,14 +81,14 @@ export type AnalysisState =
 type Transport = (url: string, init: RequestInit) => Promise<Response>;
 
 async function classifyPhoto(photo: ScannerPhoto, endpoint: string, send: Transport, signal: AbortSignal): Promise<AnalysisState> {
-  const { mimeType, bytes } = await photo.prepare().catch((error: unknown) => {
+  const body = await photo.read().catch((error: unknown) => {
     if (error instanceof PhotoError) throw error;
     throw new PhotoError('No se pudo preparar la foto. Inténtalo de nuevo.');
   });
   // A cancelled capture may finish encoding after a retry has started.
   if (signal.aborted) return { status: 'idle' };
   const response = await send(endpoint, {
-    method: 'POST', headers: { 'Content-Type': mimeType }, body: bytes.slice(),
+    method: 'POST', headers: { 'Content-Type': photoMimeType(body) }, body,
     signal, redirect: 'error', credentials: 'omit',
   });
   if (signal.aborted) {
@@ -105,8 +96,8 @@ async function classifyPhoto(photo: ScannerPhoto, endpoint: string, send: Transp
     return { status: 'idle' };
   }
   if (response.status !== 200) return { status: 'error', message: await responseError(response) };
-  const body: unknown = await response.json().catch(() => null);
-  const result = parseClassificationResponse(body);
+  const json: unknown = await response.json().catch(() => null);
+  const result = parseClassificationResponse(json);
   return result ? { status: 'success', result } : { status: 'error', message: errors.INVALID_PROVIDER_RESPONSE };
 }
 

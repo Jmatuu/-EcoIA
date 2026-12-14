@@ -20,7 +20,7 @@ for (const platform of ['android', 'ios', 'web']) {
     const path = join(file.parentPath, file.name);
     const bundle = await readFile(path);
     const map = await readFile(path + '.map', 'utf8');
-    hasResults ||= map.includes('components/classification-results.tsx');
+    hasResults ||= map.includes('components/classification-result.tsx');
     for (const marker of privateCode) {
       assert.ok(!bundle.includes(marker) && !bundle.includes(Buffer.from(marker, 'utf16le')) && !map.includes(marker),
         'Referencia privada en ' + file.name + ' o su mapa de fuentes');
