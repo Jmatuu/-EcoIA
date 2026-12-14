@@ -78,6 +78,7 @@ jobs:
           done
 
           node scripts/test-classify.mjs 8081
+          node scripts/test-classification-client.mjs 8081
 
       - name: Export API routes
         run: npx expo export --platform web --api-only

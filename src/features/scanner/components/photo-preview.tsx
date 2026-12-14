@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useState, type PropsWithChildren } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, type } from '@/shared/constants/theme';
@@ -8,7 +8,7 @@ import { ScannerAction } from './scanner-action';
 
 type PhotoPreviewProps = { photo: ScannerPhoto; onRetake: () => void; onDiscard: () => void };
 
-export function PhotoPreview({ photo, onRetake, onDiscard }: PhotoPreviewProps) {
+export function PhotoPreview({ photo, onRetake, onDiscard, children }: PropsWithChildren<PhotoPreviewProps>) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
   return (
@@ -31,6 +31,7 @@ export function PhotoPreview({ photo, onRetake, onDiscard }: PhotoPreviewProps) 
           <Text accessibilityRole="alert" style={styles.message}>No se pudo mostrar la foto.</Text>
         )}
       </View>
+      {children}
       <ScannerAction label="Volver a tomar la foto" onPress={onRetake} />
       <ScannerAction label="Descartar y volver al inicio" onPress={onDiscard} />
     </>

@@ -1,5 +1,5 @@
-import type { ClassificationErrorResponse, ClassificationResponse } from '../classification-contract';
-import { mockProvider, parseClassification, type ClassificationProvider } from './classification-provider';
+import { parseClassification, type ClassificationErrorResponse, type ClassificationResponse } from '../classification-contract';
+import { mockProvider, type ClassificationProvider } from './classification-provider';
 import { geminiProvider } from './gemini-provider';
 import { ProviderError } from './provider-error';
 import { ImageRequestError, readImage } from './read-image';

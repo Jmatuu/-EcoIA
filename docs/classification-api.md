@@ -1,6 +1,12 @@
 # API local de clasificación de EcoIA
 
-`POST /api/classify` valida una fotografía y utiliza el proveedor seleccionado en el servidor. El modo predeterminado, `mock`, funciona sin cuenta ni conexión con Gemini. El cliente del escáner todavía no llama al endpoint.
+`POST /api/classify` valida una fotografía y utiliza el proveedor seleccionado en el servidor. El modo predeterminado, `mock`, funciona sin cuenta ni conexión con Gemini. El escáner envía la imagen solo al pulsar **Analizar residuo** o **Reintentar análisis**. Cancelar detiene la espera y descarta respuestas tardías. Un servidor que ya recibió la imagen podría terminar de procesarla.
+
+## Conexión del escáner
+
+Web usa `/api/classify` en el mismo origen. En desarrollo, el emulador Android usa `10.0.2.2` y el simulador iOS usa `127.0.0.1`, con el puerto de Expo o 8081. Un dispositivo físico utiliza el host privado de Expo si está disponible. En el dispositivo, `localhost` apunta al teléfono.
+
+Para especificar el servidor nativo, configura `EXPO_PUBLIC_API_ORIGIN` en `.env.local` y reinicia Expo. Usa solo el origen, sin rutas, parámetros ni credenciales. En Android con USB puedes usar `adb reverse tcp:8081 tcp:8081` y `http://127.0.0.1:8081` sin abrir el servidor a la red. En iOS físico usa un origen HTTPS privado accesible desde el teléfono. Las compilaciones nativas de producción requieren un origen HTTPS explícito. Esta variable es pública y solo contiene la dirección del servicio.
 
 ## Configuración del servidor
 
@@ -29,6 +35,8 @@ En una segunda terminal, envía una imagen de prueba del repositorio o ejecuta l
 curl.exe -i -X POST http://127.0.0.1:8081/api/classify -H "Content-Type: image/jpeg" --data-binary "@assets/images/botanical-leaves.jpg"
 curl.exe -i -X POST http://127.0.0.1:8081/api/classify -H "Content-Type: image/png" --data-binary "@assets/images/favicon.png"
 node scripts/test-classify.mjs 8081
+node scripts/test-prepare-photo.mjs
+node scripts/test-classification-client.mjs 8081
 ```
 
 Para probar la integración Gemini sin conexión a Google, exporta el handler y ejecuta la suite con el transporte HTTP simulado. La suite usa una clave ficticia.
@@ -90,7 +98,7 @@ Expo Router responde 405 a los métodos sin handler, con su propio cuerpo de err
 
 ## Funcionamiento del servidor
 
-La ruta delega en `src/features/scanner/server/`. El contrato TypeScript está en `src/features/scanner/classification-contract.ts`. El cliente podrá importar sus tipos con `import type`.
+La ruta delega en `src/features/scanner/server/`. Cliente y servidor comparten los tipos y la validación de la clasificación en `src/features/scanner/classification-contract.ts`.
 
 El servidor comprueba el formato y decodifica los píxeles con `sharp`. Aplica la orientación, aplana la transparencia sobre blanco y produce un JPEG de hasta 1600 píxeles por lado con los metadatos originales eliminados. El proveedor recibe únicamente esos bytes en memoria. La ruta no escribe las fotos ni registra su contenido. El runtime debe ser Node con el binario de `sharp` correspondiente a su plataforma, ejecutado desde la raíz de la aplicación con sus dependencias de producción instaladas.
 
