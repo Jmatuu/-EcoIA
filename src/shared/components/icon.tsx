@@ -12,6 +12,11 @@ const symbols = {
   calendar: { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' },
   tip: { ios: 'lightbulb', android: 'lightbulb', web: 'lightbulb' },
   recycle: { ios: 'arrow.3.trianglepath', android: 'recycling', web: 'recycling' },
+  category: { ios: 'square.grid.2x2', android: 'category', web: 'category' },
+  warning: { ios: 'exclamationmark.triangle', android: 'warning', web: 'warning' },
+  info: { ios: 'info.circle', android: 'info', web: 'info' },
+  unknown: { ios: 'questionmark.circle', android: 'help', web: 'help' },
+  excluded: { ios: 'minus.circle', android: 'do_not_disturb_on', web: 'do_not_disturb_on' },
 } as const satisfies Record<string, SymbolViewProps['name']>;
 
 export type IconName = keyof typeof symbols;

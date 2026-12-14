@@ -4,9 +4,11 @@ import { AccessibilityInfo, AppState, Platform, StyleSheet, Text, View, type Vie
 
 import { Screen } from '@/shared/components/screen';
 import { colors, layout, space, type } from '@/shared/constants/theme';
+import { ClassificationResult } from './components/classification-result';
 import { PhotoPreview } from './components/photo-preview';
 import { ScannerCamera } from './components/scanner-camera';
 import { releasePhoto, type ScannerPhoto } from './scanner-photo';
+import { useClassification } from './use-classification';
 
 // React Native Web's Text inherits tabIndex from ViewProps.
 const titleFocusProps: Pick<ViewProps, 'tabIndex'> = Platform.OS === 'web' ? { tabIndex: -1 } : {};
@@ -19,6 +21,9 @@ export default function ScannerScreen() {
   const ownedPhoto = useRef<ScannerPhoto | null>(null);
   const title = useRef<ComponentRef<typeof Text>>(null);
   const active = focused && appState === 'active';
+  const { analysis, analyze, cancel } = useClassification(photo, active);
+  const result = photo && analysis.status === 'success' ? analysis.result : null;
+  const heading = result ? 'Resultado del análisis' : photo ? 'Revisa tu foto' : 'Escanear residuo';
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', setAppState);
@@ -38,7 +43,7 @@ export default function ScannerScreen() {
       else AccessibilityInfo.sendAccessibilityEvent(title.current, 'focus');
     });
     return () => cancelAnimationFrame(frame);
-  }, [photo, active]);
+  }, [photo, active, result]);
 
   function showPreview(captured: ScannerPhoto) {
     ownedPhoto.current = captured;
@@ -47,6 +52,7 @@ export default function ScannerScreen() {
 
   function discardPhoto(leave: boolean) {
     if (!ownedPhoto.current) return;
+    cancel();
     if (!releasePhoto(ownedPhoto.current)) {
       setDiscardError(true);
       return;
@@ -58,19 +64,32 @@ export default function ScannerScreen() {
   }
 
   return (
-    <Screen>
+    <Screen key={heading}>
       <View style={styles.content}>
         <Text ref={title} accessible accessibilityRole="header" {...titleFocusProps} style={styles.title}>
-          {photo ? 'Revisa tu foto' : 'Escanear residuo'}
+          {heading}
         </Text>
         {photo ? (
           <>
-            <PhotoPreview
-              photo={photo}
-              active={active}
-              onRetake={() => discardPhoto(false)}
-              onDiscard={() => discardPhoto(true)}
-            />
+            {result ? (
+              <ClassificationResult
+                photo={photo}
+                result={result}
+                onScanAgain={() => discardPhoto(false)}
+                onHome={() => discardPhoto(true)}
+              />
+            ) : (
+              <PhotoPreview
+                photo={photo}
+                active={active}
+                loading={analysis.status === 'loading'}
+                error={analysis.status === 'error' ? analysis.message : null}
+                onAnalyze={analyze}
+                onCancel={cancel}
+                onRetake={() => discardPhoto(false)}
+                onDiscard={() => discardPhoto(true)}
+              />
+            )}
             {discardError && (
               <Text accessibilityRole="alert" style={styles.error}>
                 No se pudo descartar la fotografía. Vuelve a intentarlo.
